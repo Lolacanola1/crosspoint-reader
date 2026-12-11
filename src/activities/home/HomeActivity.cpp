@@ -409,11 +409,9 @@ void HomeActivity::loop() {
     return;
   }
 
-  // Back is otherwise unused on the home menu: open the most recently read
-  // book directly (recentBooks is most-recent-first and already pruned of
-  // files missing from the SD card).
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back) && hasContinueReading && !recentBooks.empty()) {
-    onRecentBookSelected(recentBooks[0].path);
+  // XT-EZ: this reading home is the "Read" section; Back returns to the XT-EZ home.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    activityManager.goToXtezHome();
     return;
   }
 

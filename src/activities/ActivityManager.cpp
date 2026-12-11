@@ -24,6 +24,7 @@
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
+#include "xtez/XtezHomeActivity.h"
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
@@ -388,10 +389,20 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
       initialMenuItem = HomeMenuItem::SETTINGS_MENU;
     }
   }
+  // XT-EZ: Settings and every non-reading screen return to the XT-EZ home;
+  // the reader and the library screens return to the reading home ("Read").
+  if (initialMenuItem == HomeMenuItem::SETTINGS_MENU ||
+      (initialMenuItem == HomeMenuItem::NONE && !isReaderActivity())) {
+    goToXtezHome();
+    return;
+  }
   // EEGO A4: after a gray reader page, a fast refresh leaves the page ghosting
   // in Home's dithered areas.
   if (BoardConfig::isEegoA4() && isReaderActivity()) cleanInitialRefresh = true;
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
+}
+void ActivityManager::goToXtezHome() {
+  replaceActivity(std::make_unique<XtezHomeActivity>(renderer, mappedInput));
 }
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
 

@@ -123,6 +123,7 @@ XtezToolsActivity::XtezToolsActivity(GfxRenderer& r, MappedInputManager& m)
       {"Stopwatch", "Elapsed time and laps", pushOf<XtezTimerActivity>(r, m, TM::Stopwatch)},
       {"Notes", "Text and Markdown files in /notes", [] { activityManager.goToFileBrowser("/notes"); }},
       {"Sync time", "Set the date and clock over Wi-Fi", pushOf<XtezTimeSyncActivity>(r, m)},
+      {"iPhone alerts (test)", "Pair over Bluetooth and test notifications", pushOf<XtezLinkActivity>(r, m)},
       {"About XT-EZ", "Version, storage paths, credits", pushOf<XtezAboutActivity>(r, m)},
   };
 }

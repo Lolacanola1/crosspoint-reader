@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -288,4 +289,60 @@ class XtezAboutActivity final : public Activity {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+};
+
+// ---- iPhone alerts test (Tools > iPhone alerts (test)) ---------------------
+// Validates Apple's ANCS on the X4 before the full XT-EZ Link is built:
+// pairs with an iPhone over Bluetooth LE and shows new alerts, kept in RAM
+// only. Leaving the screen restarts the X4 quietly to free Bluetooth memory.
+class NimBLERemoteCharacteristic;
+class XtezLinkActivity final : public Activity {
+ public:
+  struct Alert {
+    std::string app, title, message;
+  };
+  enum class Phase { Starting, Waiting, Securing, Discovering, Ready, Failed };
+
+  XtezLinkActivity(GfxRenderer& r, MappedInputManager& m) : Activity("XtezLink", r, m) {}
+  void onEnter() override;
+  void onExit() override;
+  void loop() override;
+  bool skipLoopDelay() override { return true; }
+  bool preventAutoSleep() override { return true; }
+  void render(RenderLock&&) override;
+
+  // Called from the Bluetooth task.
+  void onLinkConnect(uint16_t handle);
+  void onLinkDisconnect(int reason);
+  void onLinkSecured(bool isEncrypted, bool isBonded);
+  void onNotificationSource(const uint8_t* data, size_t len);
+  void onDataSource(const uint8_t* data, size_t len);
+
+ private:
+  static constexpr size_t kMaxAlerts = 6;
+  bool startRadio();
+  bool discoverAncs();
+  void requestNext();
+
+  std::mutex mu;  // guards everything the Bluetooth task touches
+  Phase phase = Phase::Starting;
+  uint32_t phaseSince = 0;
+  uint16_t connHandle = 0xFFFF;
+  bool started = false;
+  bool encrypted = false;
+  bool bonded = false;
+  bool subscribed = false;
+  bool securityAsked = false;
+  bool needAdvertise = false;
+  bool dirty = false;
+  std::string error;
+  NimBLERemoteCharacteristic* controlPoint = nullptr;
+  std::vector<uint32_t> pendingUids;
+  bool inFlight = false;
+  uint32_t inFlightUid = 0;
+  uint32_t inFlightSince = 0;
+  std::vector<uint8_t> rx;
+  std::vector<Alert> alerts;
+  int received = 0, preExisting = 0, fetched = 0, timeouts = 0, lastReason = 0;
+  size_t heapBefore = 0, heapAfterStart = 0, heapConnected = 0;
 };

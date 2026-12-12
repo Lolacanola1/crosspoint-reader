@@ -16,7 +16,7 @@
 namespace xtez {
 
 constexpr const char* kDir = "/.xtez";
-constexpr const char* kVersion = "XT-EZ 1.2";
+constexpr const char* kVersion = "XT-EZ 1.3";
 
 using Btn = MappedInputManager::Button;
 

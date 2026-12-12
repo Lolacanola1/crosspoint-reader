@@ -214,27 +214,28 @@ std::string fit(const GfxRenderer& renderer, const int fontId, const std::string
   return "...";
 }
 
-// A row drawn as the spine of a book lying in a stack: head and tail bands
-// at both ends, title and blurb on the spine. Books differ a little in
-// length (derived from the title, so a row keeps its length); the selected
-// one is solid black.
+// A row drawn as a book lying on a shelf: rounded cover, solid spine on the
+// left, page edges on the right. Books differ a little in length (derived
+// from the title, so a row keeps its length); the selected one is solid
+// black with white type. Matches the device-wide list style.
 void drawRow(const GfxRenderer& renderer, const int x, const int y, const int w, const int h,
              const std::string& title, const std::string& subtitle, const bool selected) {
   unsigned hash = 2166136261u;
   for (const char ch : title) hash = (hash ^ static_cast<unsigned char>(ch)) * 16777619u;
-  const int inset = static_cast<int>(hash % 4) * 8;
-  const int bw = w - inset;
+  const int bw = w - static_cast<int>(hash % 4) * 8;
   const bool ink = !selected;
   if (selected) {
-    renderer.fillRoundedRect(x, y, bw, h, 5, Color::Black);
+    renderer.fillRoundedRect(x, y, bw, h, 7, Color::Black);
+    renderer.drawLine(x + 11, y + 5, x + 11, y + h - 6, 2, false);
   } else {
-    renderer.drawRoundedRect(x, y, bw, h, 2, 5, true);
+    renderer.fillRoundedRect(x, y, bw, h, 7, Color::White);
+    renderer.drawRoundedRect(x, y, bw, h, 2, 7, true);
+    renderer.fillRoundedRect(x, y, 11, h, 7, true, false, true, false, Color::Black);
   }
-  for (const int bx : {x + 12, x + 18, x + bw - 18, x + bw - 12}) {
-    renderer.drawLine(bx, y + 4, bx, y + h - 5, 2, ink);
-  }
-  const int pad = 32;
-  const int textW = bw - pad - 28;
+  renderer.drawLine(x + bw - 8, y + 6, x + bw - 8, y + h - 7, ink);
+  renderer.drawLine(x + bw - 12, y + 6, x + bw - 12, y + h - 7, ink);
+  const int pad = 26;
+  const int textW = bw - pad - 22;
   const int titleH = renderer.getLineHeight(UI_12_FONT_ID);
   if (subtitle.empty()) {
     renderer.drawText(UI_12_FONT_ID, x + pad, y + (h - titleH) / 2,

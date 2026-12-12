@@ -169,39 +169,32 @@ void XtezHomeActivity::loop() {
 }
 
 namespace {
-// A book standing face-out: hinge line and head/tail bands at the spine,
-// a label plate with the title, the icon, and a two-line blurb.
+// A book standing face-out: a rounded cover with a solid spine on the left,
+// the section's icon and a two-line caption. The selected book is solid
+// black with a white spine edge.
 void drawBook(const GfxRenderer& r, const int x, const int y, const int w, const int h, const XtezMenuActivity::Entry& e,
               const bool sel) {
   const bool ink = !sel;
   if (sel) {
-    r.fillRoundedRect(x, y, w, h, 6, Color::Black);
+    r.fillRoundedRect(x, y, w, h, 8, Color::Black);
+    r.drawLine(x + 13, y + 6, x + 13, y + h - 7, 2, false);
   } else {
-    r.fillRoundedRect(x, y, w, h, 6, Color::White);
-    r.drawRoundedRect(x, y, w, h, 3, 6, true);
+    r.fillRoundedRect(x, y, w, h, 8, Color::White);
+    r.drawRoundedRect(x, y, w, h, 2, 8, true);
+    r.fillRoundedRect(x, y, 13, h, 8, true, false, true, false, Color::Black);
   }
-  r.drawLine(x + 12, y + 3, x + 12, y + h - 4, 2, ink);
-  r.drawLine(x + 3, y + 16, x + 11, y + 16, 2, ink);
-  r.drawLine(x + 3, y + h - 17, x + 11, y + h - 17, 2, ink);
-
-  const int coverX = x + 14;
-  const int coverW = w - 14;
-  const int lh = r.getLineHeight(UI_12_FONT_ID);
-  const int plateY = y + 20;
-  const int plateH = lh + 14;
-  r.drawRoundedRect(coverX + 6, plateY, coverW - 14, plateH, 2, 4, ink);
-  drawCenteredIn(r, UI_12_FONT_ID, coverX, coverW - 2, plateY + (plateH - lh) / 2, e.title, ink, EpdFontFamily::BOLD);
-
-  const int iconY = plateY + plateH + std::max(8, (h - plateH - 20 - xtez::kIconSize - 52) / 3);
-  if (e.icon) drawMono(r, e.icon, coverX + (coverW - xtez::kIconSize) / 2, iconY, xtez::kIconSize, ink);
-
+  const int coverX = x + 12;
+  const int coverW = w - 12;
   const int sh = r.getLineHeight(SMALL_FONT_ID);
-  int ty = iconY + xtez::kIconSize + 10;
+  const int block = xtez::kIconSize + 12 + 2 * sh;
+  const int iconY = y + std::max(8, (h - block) / 2);
+  if (e.icon) drawMono(r, e.icon, coverX + (coverW - xtez::kIconSize) / 2, iconY, xtez::kIconSize, ink);
+  int ty = iconY + xtez::kIconSize + 12;
   size_t start = 0;
-  for (int line = 0; line < 2 && start <= e.subtitle.size() && ty + sh < y + h - 6; ++line) {
+  for (int line = 0; line < 2 && ty + sh < y + h - 4; ++line) {
     const size_t nl = e.subtitle.find('\n', start);
     const std::string part = e.subtitle.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
-    drawCenteredIn(r, SMALL_FONT_ID, coverX, coverW - 2, ty, part, ink, EpdFontFamily::REGULAR);
+    drawCenteredIn(r, SMALL_FONT_ID, coverX, coverW, ty, part, ink, EpdFontFamily::REGULAR);
     ty += sh;
     if (nl == std::string::npos) break;
     start = nl + 1;
@@ -229,28 +222,27 @@ void XtezHomeActivity::render(RenderLock&&) {
                     EpdFontFamily::BOLD);
   y += renderer.getLineHeight(UI_12_FONT_ID) + 8;
 
-  // The bookcase: an outer frame and one plank per shelf.
+  // The bookcase: one rounded plank per shelf, books standing on it.
   const int caseTop = y;
   const int caseBottom = c.y + c.height;
   const int shelves = (static_cast<int>(entries.size()) + kPerShelf - 1) / kPerShelf;
-  renderer.drawRect(side, caseTop, width, caseBottom - caseTop, 3, true);
   const int shelfH = (caseBottom - caseTop) / std::max(1, shelves);
-  constexpr int kPlank = 10;
-  constexpr int kGap = 12;
-  const int bookW = (width - 28 - (kPerShelf - 1) * kGap) / kPerShelf;
+  constexpr int kPlank = 7;
+  constexpr int kGap = 10;
+  const int bookW = (width - 12 - (kPerShelf - 1) * kGap) / kPerShelf;
   static constexpr int kHeightTrim[] = {0, 10, 4, 8, 0, 12};  // books of slightly different heights
   for (int s = 0; s < shelves; ++s) {
-    const int plankBottom = caseTop + (s + 1) * shelfH - 2;
+    const int plankBottom = caseTop + (s + 1) * shelfH;
     const int plankTop = plankBottom - kPlank;
-    renderer.fillRect(side, plankTop, width, kPlank, true);
+    renderer.fillRoundedRect(side, plankTop, width, kPlank, 3, Color::Black);
     for (int k = 0; k < kPerShelf; ++k) {
       const int i = s * kPerShelf + k;
       if (i >= static_cast<int>(entries.size())) break;
       const bool sel = i == selected;
-      int h = shelfH - 34 - kHeightTrim[i % 6];
+      const int h = shelfH - 30 - kHeightTrim[i % 6];
       int top = plankTop - h;
-      if (sel) top = std::max(caseTop + (s * shelfH) + 6, top - 12);  // pulled up off the shelf
-      const int x = side + 14 + k * (bookW + kGap);
+      if (sel) top = std::max(caseTop + s * shelfH + 4, top - 12);  // pulled up off the shelf
+      const int x = side + 6 + k * (bookW + kGap);
       drawBook(renderer, x, top, bookW, plankTop - top, entries[i], sel);
     }
   }

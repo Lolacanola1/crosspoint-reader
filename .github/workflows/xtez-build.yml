@@ -86,3 +86,32 @@ jobs:
           name: xt-ez-sd-bundle
           path: xtez-bundle
           if-no-files-found: error
+
+  dictionary:
+    # Offline US English dictionary (WordNet 3.0 -> StarDict) for Tools >
+    # Dictionary and word lookup while reading. The X4 downloads the copy
+    # committed under xtez/dictionary; this job rebuilds it from the pinned
+    # WordNet source and fails if the committed files differ.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Rebuild and compare dictionary
+        run: |
+          set -euo pipefail
+          curl -sSfL -o wordnet.zip https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip
+          echo "cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59  wordnet.zip" | sha256sum -c -
+          python tools/xtez/make_dictionary.py wordnet.zip xtez-dictionary
+          diff -r xtez-dictionary/WordNet-US xtez/dictionary/WordNet-US
+          echo "Committed dictionary matches a fresh build."
+
+      - name: Upload dictionary artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: xt-ez-dictionary
+          path: xtez-dictionary
+          if-no-files-found: error

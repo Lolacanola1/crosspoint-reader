@@ -265,6 +265,39 @@ class XtezBackgroundDownloadActivity final : public Activity {
   void render(RenderLock&&) override;
 };
 
+// ---- Dictionary (Tools > Dictionary) --------------------------------------------
+// Offline US English dictionary (Princeton WordNet 3.0, StarDict format in
+// /dictionaries/WordNet-US). Type a word to look it up; downloads the
+// dictionary over Wi-Fi when it is missing. The reader uses the same
+// dictionary for word lookup (hold OK on a page).
+class XtezDictionaryActivity final : public Activity {
+  enum class State { Ready, Missing, Downloading, Preparing, Installed, Failed };
+  State state = State::Missing;
+  int fileIndex = 0;
+  size_t downloaded = 0;
+  bool ownsWifi = false;
+  bool waitingForWifi = false;
+  std::string lastWord;
+  void askWord();
+  void startDownload();
+  void runDownload();
+
+ public:
+  XtezDictionaryActivity(GfxRenderer& r, MappedInputManager& m) : Activity("XtezDictionary", r, m) {}
+  void onEnter() override;
+  void onExit() override;
+  void loop() override;
+  bool skipLoopDelay() override { return state == State::Downloading; }
+  void render(RenderLock&&) override;
+};
+
+namespace xtez {
+// When the WordNet dictionary is on the SD card, make it the reader's
+// dictionary (if none is chosen) and set holding OK on a page to look up a
+// word (if that button does nothing). True when the dictionary is installed.
+bool ensureDictionary();
+}  // namespace xtez
+
 // ---- About / device ----------------------------------------------------------
 class XtezAboutActivity final : public Activity {
  public:

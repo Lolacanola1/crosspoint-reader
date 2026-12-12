@@ -124,6 +124,11 @@ void XtezHomeActivity::refreshEntries() {
   auto& r = renderer;
   auto& m = mappedInput;
   heroDate = xtez::todayLabel();
+  static bool dictionaryChecked = false;  // once per boot: an SD copy is picked up on restart
+  if (!dictionaryChecked) {
+    dictionaryChecked = true;
+    xtez::ensureDictionary();
+  }
   const auto& books = RECENT_BOOKS.getBooks();
   heroLine = books.empty() ? std::string() : (books[0].title.empty() ? books[0].path : books[0].title);
 
@@ -256,6 +261,7 @@ XtezToolsActivity::XtezToolsActivity(GfxRenderer& r, MappedInputManager& m)
     : XtezMenuActivity("XtezTools", r, m, "Tools") {
   using TM = XtezTimerActivity::Mode;
   entries = {
+      {"Dictionary", "Offline US English, 147,000 words", pushOf<XtezDictionaryActivity>(r, m)},
       {"Measure", "Feet, inches and fractions to 1/16\"", pushOf<XtezCalcActivity>(r, m, true)},
       {"Focus", "25-minute focus blocks with breaks", pushOf<XtezTimerActivity>(r, m, TM::Focus)},
       {"Habits", "Daily checklist with 7-day history", pushOf<XtezHabitsActivity>(r, m)},

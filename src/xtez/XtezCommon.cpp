@@ -214,26 +214,41 @@ std::string fit(const GfxRenderer& renderer, const int fontId, const std::string
   return "...";
 }
 
+// A row drawn as the spine of a book lying in a stack: head and tail bands
+// at both ends, title and blurb on the spine. Books differ a little in
+// length (derived from the title, so a row keeps its length); the selected
+// one is solid black.
 void drawRow(const GfxRenderer& renderer, const int x, const int y, const int w, const int h,
              const std::string& title, const std::string& subtitle, const bool selected) {
-  if (selected) renderer.fillRoundedRect(x, y, w, h, 8, Color::Black);
-  const int pad = 18;
-  const bool white = !selected;
+  unsigned hash = 2166136261u;
+  for (const char ch : title) hash = (hash ^ static_cast<unsigned char>(ch)) * 16777619u;
+  const int inset = static_cast<int>(hash % 4) * 8;
+  const int bw = w - inset;
+  const bool ink = !selected;
+  if (selected) {
+    renderer.fillRoundedRect(x, y, bw, h, 5, Color::Black);
+  } else {
+    renderer.drawRoundedRect(x, y, bw, h, 2, 5, true);
+  }
+  for (const int bx : {x + 12, x + 18, x + bw - 18, x + bw - 12}) {
+    renderer.drawLine(bx, y + 4, bx, y + h - 5, 2, ink);
+  }
+  const int pad = 32;
+  const int textW = bw - pad - 28;
   const int titleH = renderer.getLineHeight(UI_12_FONT_ID);
   if (subtitle.empty()) {
     renderer.drawText(UI_12_FONT_ID, x + pad, y + (h - titleH) / 2,
-                      fit(renderer, UI_12_FONT_ID, title, w - 2 * pad, EpdFontFamily::BOLD).c_str(), white,
+                      fit(renderer, UI_12_FONT_ID, title, textW, EpdFontFamily::BOLD).c_str(), ink,
                       EpdFontFamily::BOLD);
     return;
   }
   const int subH = renderer.getLineHeight(SMALL_FONT_ID);
   const int top = y + (h - titleH - subH - 2) / 2;
   renderer.drawText(UI_12_FONT_ID, x + pad, top,
-                    fit(renderer, UI_12_FONT_ID, title, w - 2 * pad, EpdFontFamily::BOLD).c_str(), white,
+                    fit(renderer, UI_12_FONT_ID, title, textW, EpdFontFamily::BOLD).c_str(), ink,
                     EpdFontFamily::BOLD);
-  renderer.drawText(SMALL_FONT_ID, x + pad, top + titleH + 2,
-                    fit(renderer, SMALL_FONT_ID, subtitle, w - 2 * pad).c_str(), white);
-  if (!selected) renderer.drawLine(x + pad, y + h - 1, x + w - pad, y + h - 1, true);
+  renderer.drawText(SMALL_FONT_ID, x + pad, top + titleH + 2, fit(renderer, SMALL_FONT_ID, subtitle, textW).c_str(),
+                    ink);
 }
 
 }  // namespace xtez

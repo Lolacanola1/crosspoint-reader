@@ -124,20 +124,20 @@ void XtezHomeActivity::refreshEntries() {
   auto& r = renderer;
   auto& m = mappedInput;
   heroDate = xtez::todayLabel();
-  if (heroDate.empty()) heroDate = "Welcome";
   const auto& books = RECENT_BOOKS.getBooks();
-  heroLine = books.empty() ? std::string("Open Read to pick a book")
-                           : "Continue: " + (books[0].title.empty() ? books[0].path : books[0].title);
-  if (xtez::todayLabel().empty()) heroLine = "Set the date: Settings > Sync time";
+  heroLine = books.empty() ? std::string() : (books[0].title.empty() ? books[0].path : books[0].title);
 
+  // Subtitles use '\n' for the second line on the book cover.
+  std::string today = prioritiesLine();
+  const size_t sp = today.find(' ', today.find(' ', today.find(' ') + 1) + 1);  // after "2 of 4"
+  if (sp != std::string::npos) today[sp] = '\n';
   entries = {
-      {"Read", "Library and books",
-       [] { activityManager.goHome(HomeMenuItem::LIBRARY); }, xtez::kIconRead},
-      {"Today", prioritiesLine(), pushOf<XtezTodayActivity>(r, m), xtez::kIconToday},
-      {"Tools", "Measure, focus, more", pushOf<XtezToolsActivity>(r, m), xtez::kIconTools},
-      {"Play", "Daily Word, Sudoku", pushOf<XtezPlayActivity>(r, m), xtez::kIconPlay},
-      {"Photo", "From your iPhone", pushOf<XtezPhotoDropActivity>(r, m), xtez::kIconPhoto},
-      {"Settings", "Sleep, fonts, clock", pushOf<XtezSettingsActivity>(r, m), xtez::kIconSettings},
+      {"Read", "Library\nand books", [] { activityManager.goHome(HomeMenuItem::LIBRARY); }, xtez::kIconRead},
+      {"Today", today, pushOf<XtezTodayActivity>(r, m), xtez::kIconToday},
+      {"Tools", "Measure,\nfocus, more", pushOf<XtezToolsActivity>(r, m), xtez::kIconTools},
+      {"Play", "Word, Sudoku\nand more", pushOf<XtezPlayActivity>(r, m), xtez::kIconPlay},
+      {"Photo", "From your\niPhone", pushOf<XtezPhotoDropActivity>(r, m), xtez::kIconPhoto},
+      {"Settings", "Sleep, fonts,\nclock", pushOf<XtezSettingsActivity>(r, m), xtez::kIconSettings},
   };
 }
 
@@ -146,11 +146,11 @@ void XtezHomeActivity::loop() {
   const int n = static_cast<int>(entries.size());
   if (n == 0) return;
   int next = selected;
-  // Front Left/Right step through the tiles; the side buttons move a row.
+  // Front Left/Right step along the shelves; the side buttons change shelf.
   if (mappedInput.wasPressed(Btn::Up)) {
-    next = (selected + n - 2) % n;
+    next = (selected + n - kPerShelf) % n;
   } else if (mappedInput.wasPressed(Btn::Down)) {
-    next = (selected + 2) % n;
+    next = (selected + kPerShelf) % n;
   } else if (mappedInput.wasPressed(Btn::Left)) {
     next = (selected + n - 1) % n;
   } else if (mappedInput.wasPressed(Btn::Right)) {
@@ -168,42 +168,91 @@ void XtezHomeActivity::loop() {
   }
 }
 
+namespace {
+// A book standing face-out: hinge line and head/tail bands at the spine,
+// a label plate with the title, the icon, and a two-line blurb.
+void drawBook(const GfxRenderer& r, const int x, const int y, const int w, const int h, const XtezMenuActivity::Entry& e,
+              const bool sel) {
+  const bool ink = !sel;
+  if (sel) {
+    r.fillRoundedRect(x, y, w, h, 6, Color::Black);
+  } else {
+    r.fillRoundedRect(x, y, w, h, 6, Color::White);
+    r.drawRoundedRect(x, y, w, h, 3, 6, true);
+  }
+  r.drawLine(x + 12, y + 3, x + 12, y + h - 4, 2, ink);
+  r.drawLine(x + 3, y + 16, x + 11, y + 16, 2, ink);
+  r.drawLine(x + 3, y + h - 17, x + 11, y + h - 17, 2, ink);
+
+  const int coverX = x + 14;
+  const int coverW = w - 14;
+  const int lh = r.getLineHeight(UI_12_FONT_ID);
+  const int plateY = y + 20;
+  const int plateH = lh + 14;
+  r.drawRoundedRect(coverX + 6, plateY, coverW - 14, plateH, 2, 4, ink);
+  drawCenteredIn(r, UI_12_FONT_ID, coverX, coverW - 2, plateY + (plateH - lh) / 2, e.title, ink, EpdFontFamily::BOLD);
+
+  const int iconY = plateY + plateH + std::max(8, (h - plateH - 20 - xtez::kIconSize - 52) / 3);
+  if (e.icon) drawMono(r, e.icon, coverX + (coverW - xtez::kIconSize) / 2, iconY, xtez::kIconSize, ink);
+
+  const int sh = r.getLineHeight(SMALL_FONT_ID);
+  int ty = iconY + xtez::kIconSize + 10;
+  size_t start = 0;
+  for (int line = 0; line < 2 && start <= e.subtitle.size() && ty + sh < y + h - 6; ++line) {
+    const size_t nl = e.subtitle.find('\n', start);
+    const std::string part = e.subtitle.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
+    drawCenteredIn(r, SMALL_FONT_ID, coverX, coverW - 2, ty, part, ink, EpdFontFamily::REGULAR);
+    ty += sh;
+    if (nl == std::string::npos) break;
+    start = nl + 1;
+  }
+}
+}  // namespace
+
 void XtezHomeActivity::render(RenderLock&&) {
-  const Rect c = xtez::beginPage(renderer, titleText.c_str());
-  constexpr int kGap = 12;
-  constexpr int kHeroH = 96;
-  const int side = c.x + 8;
-  const int width = c.width - 16;
+  // The full date is the page title; the clock and battery sit above it.
+  const Rect c = xtez::beginPage(renderer, heroDate.empty() ? "XT-EZ" : heroDate.c_str());
+  const int side = c.x + 4;
+  const int width = c.width - 8;
 
-  // Date card.
-  renderer.drawRoundedRect(side, c.y, width, kHeroH, 2, 12, true);
-  renderer.drawText(NOTOSANS_18_FONT_ID, side + 18, c.y + 14,
-                    xtez::fit(renderer, NOTOSANS_18_FONT_ID, heroDate, width - 36, EpdFontFamily::BOLD).c_str(), true,
+  // Continue reading.
+  int y = c.y - 4;
+  if (heroDate.empty()) {
+    renderer.drawText(SMALL_FONT_ID, side + 8, y, "Date not set - Settings > Sync time");
+  } else {
+    renderer.drawText(SMALL_FONT_ID, side + 8, y, heroLine.empty() ? "Your library" : "Continue reading");
+  }
+  y += renderer.getLineHeight(SMALL_FONT_ID);
+  const std::string book = heroLine.empty() ? std::string("Open Read to pick a book") : heroLine;
+  renderer.drawText(UI_12_FONT_ID, side + 8, y,
+                    xtez::fit(renderer, UI_12_FONT_ID, book, width - 16, EpdFontFamily::BOLD).c_str(), true,
                     EpdFontFamily::BOLD);
-  renderer.drawText(SMALL_FONT_ID, side + 18, c.y + 58,
-                    xtez::fit(renderer, SMALL_FONT_ID, heroLine, width - 36).c_str());
+  y += renderer.getLineHeight(UI_12_FONT_ID) + 8;
 
-  // Tile grid.
-  const int top = c.y + kHeroH + kGap;
-  const int tileW = (width - kGap) / 2;
-  const int tileH = (c.y + c.height - top - 2 * kGap) / 3;
-  const int labelH = renderer.getLineHeight(UI_12_FONT_ID);
-  const int iconY = std::max(10, (tileH - xtez::kIconSize - labelH - renderer.getLineHeight(SMALL_FONT_ID) - 8) / 2);
-  for (int i = 0; i < static_cast<int>(entries.size()) && i < 6; ++i) {
-    const int x = side + (i % 2) * (tileW + kGap);
-    const int y = top + (i / 2) * (tileH + kGap);
-    const bool sel = i == selected;
-    if (sel) {
-      renderer.fillRoundedRect(x, y, tileW, tileH, 14, Color::Black);
-    } else {
-      renderer.drawRoundedRect(x, y, tileW, tileH, 2, 14, true);
+  // The bookcase: an outer frame and one plank per shelf.
+  const int caseTop = y;
+  const int caseBottom = c.y + c.height;
+  const int shelves = (static_cast<int>(entries.size()) + kPerShelf - 1) / kPerShelf;
+  renderer.drawRect(side, caseTop, width, caseBottom - caseTop, 3, true);
+  const int shelfH = (caseBottom - caseTop) / std::max(1, shelves);
+  constexpr int kPlank = 10;
+  constexpr int kGap = 12;
+  const int bookW = (width - 28 - (kPerShelf - 1) * kGap) / kPerShelf;
+  static constexpr int kHeightTrim[] = {0, 10, 4, 8, 0, 12};  // books of slightly different heights
+  for (int s = 0; s < shelves; ++s) {
+    const int plankBottom = caseTop + (s + 1) * shelfH - 2;
+    const int plankTop = plankBottom - kPlank;
+    renderer.fillRect(side, plankTop, width, kPlank, true);
+    for (int k = 0; k < kPerShelf; ++k) {
+      const int i = s * kPerShelf + k;
+      if (i >= static_cast<int>(entries.size())) break;
+      const bool sel = i == selected;
+      int h = shelfH - 34 - kHeightTrim[i % 6];
+      int top = plankTop - h;
+      if (sel) top = std::max(caseTop + (s * shelfH) + 6, top - 12);  // pulled up off the shelf
+      const int x = side + 14 + k * (bookW + kGap);
+      drawBook(renderer, x, top, bookW, plankTop - top, entries[i], sel);
     }
-    const Entry& e = entries[i];
-    const int iy = y + iconY;
-    if (e.icon) drawMono(renderer, e.icon, x + (tileW - xtez::kIconSize) / 2, iy, xtez::kIconSize, !sel);
-    const int ly = iy + xtez::kIconSize + 6;
-    drawCenteredIn(renderer, UI_12_FONT_ID, x, tileW, ly, e.title, !sel, EpdFontFamily::BOLD);
-    drawCenteredIn(renderer, SMALL_FONT_ID, x, tileW, ly + labelH + 2, e.subtitle, !sel, EpdFontFamily::REGULAR);
   }
   xtez::drawHints(renderer, mappedInput, "", "Open", "Left", "Right");
   xtez::present(renderer);

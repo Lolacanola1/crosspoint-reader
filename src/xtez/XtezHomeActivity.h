@@ -36,8 +36,10 @@ class XtezMenuActivity : public Activity {
   void render(RenderLock&&) override;
 };
 
-// XT-EZ Home: a date card and a 2 x 3 grid of icon tiles.
+// XT-EZ Home: the date, the book in progress, and a bookcase whose books
+// open the sections.
 class XtezHomeActivity final : public XtezMenuActivity {
+  static constexpr int kPerShelf = 3;
   void refreshEntries() override;
   std::string heroDate, heroLine;
 

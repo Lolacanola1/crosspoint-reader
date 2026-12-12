@@ -234,7 +234,9 @@ class XtezBackgroundsActivity final : public Activity {
   std::vector<Row> rows;
   int selected = 0;
   int previewIndex = -1;  // >= 0 while an image is shown full screen
+  bool confirmDelete = false;  // "Delete photo?" over the preview
   void rebuild();
+  void deleteImage(int index);
   void choose(const Row& row);
 
  public:

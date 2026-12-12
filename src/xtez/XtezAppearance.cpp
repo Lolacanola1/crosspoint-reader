@@ -265,7 +265,7 @@ void XtezBackgroundsActivity::rebuild() {
                                  : (custom && (choice.empty() || choice == "shuffle") ? "In use - a different one each sleep"
                                                                                        : "A different one each sleep")});
   for (int i = 0; i < static_cast<int>(images.size()); ++i) {
-    rows.push_back({Row::Image, i, prettyName(images[i]), custom && choice == images[i] ? "In use" : "Preview"});
+    rows.push_back({Row::Image, i, prettyName(images[i]), custom && choice == images[i] ? "In use  -  preview or delete" : "Preview or delete"});
   }
   rows.push_back({Row::Cover, -1, "Book cover", mark(SETTINGS.sleepScreen == SleepMode::COVER_CUSTOM ||
                                                      SETTINGS.sleepScreen == SleepMode::COVER)});
@@ -320,7 +320,44 @@ void XtezBackgroundsActivity::choose(const Row& row) {
   requestUpdate();
 }
 
+void XtezBackgroundsActivity::deleteImage(const int index) {
+  const std::string path = images[index];
+  const bool inUse = SETTINGS.sleepScreen == SleepMode::CUSTOM && currentChoice() == path;
+  Storage.remove(path.c_str());
+  LOG_INF("XTEZ", "Deleted sleep image %s", path.c_str());
+  {
+    RenderLock lock(*this);
+    rebuild();
+  }
+  if (inUse) {
+    // The deleted image was the sleep screen: shuffle the rest, or fall back
+    // to the dark logo when none are left.
+    if (images.empty()) {
+      applyChoice(SleepMode::DARK, "");
+    } else {
+      applyChoice(SleepMode::CUSTOM, "shuffle");
+    }
+    RenderLock lock(*this);
+    rebuild();
+  }
+}
+
 void XtezBackgroundsActivity::loop() {
+  if (confirmDelete) {
+    if (mappedInput.wasReleased(Btn::Confirm)) {
+      deleteImage(previewIndex);
+      confirmDelete = false;
+      const int n = static_cast<int>(images.size());
+      previewIndex = n == 0 ? -1 : std::min(previewIndex, n - 1);  // show the next one, if any
+      xtez::markNewScreen();
+      requestUpdate();
+    } else if (mappedInput.wasReleased(Btn::Back)) {
+      confirmDelete = false;
+      xtez::markNewScreen();
+      requestUpdate();
+    }
+    return;
+  }
   if (previewIndex >= 0) {
     const int n = static_cast<int>(images.size());
     if (mappedInput.wasReleased(Btn::Back)) {
@@ -336,10 +373,14 @@ void XtezBackgroundsActivity::loop() {
         rebuild();
       }
       requestUpdate();
-    } else if (xtez::nextPressed(mappedInput) && n > 1) {
+    } else if (mappedInput.wasReleased(Btn::Left)) {
+      confirmDelete = true;  // ask first
+      xtez::markNewScreen();
+      requestUpdate();
+    } else if ((mappedInput.wasPressed(Btn::Right) || mappedInput.wasPressed(Btn::Down)) && n > 1) {
       previewIndex = (previewIndex + 1) % n;
       requestUpdate();
-    } else if (xtez::prevPressed(mappedInput) && n > 1) {
+    } else if (mappedInput.wasPressed(Btn::Up) && n > 1) {
       previewIndex = (previewIndex + n - 1) % n;
       requestUpdate();
     }
@@ -367,8 +408,18 @@ void XtezBackgroundsActivity::loop() {
 }
 
 void XtezBackgroundsActivity::render(RenderLock&&) {
+  if (confirmDelete && previewIndex >= 0) {
+    const Rect c = xtez::beginPage(renderer, "Delete photo?");
+    const int mid = c.y + c.height / 3;
+    renderer.drawCenteredText(UI_12_FONT_ID, mid, prettyName(images[previewIndex]).c_str(), true, EpdFontFamily::BOLD);
+    renderer.drawCenteredText(SMALL_FONT_ID, mid + 44, "This removes it from the X4's SD card.");
+    renderer.drawCenteredText(SMALL_FONT_ID, mid + 70, "It cannot be undone.");
+    xtez::drawHints(renderer, mappedInput, "Keep", "Delete", "", "");
+    xtez::present(renderer);
+    return;
+  }
   if (previewIndex >= 0) {
-    if (drawPreview(renderer, mappedInput, images[previewIndex])) {
+    if (drawPreview(renderer, mappedInput, images[previewIndex], "Back", "Use this", "Delete", "Next")) {
       return;
     }
     previewIndex = -1;  // unreadable file: fall back to the list

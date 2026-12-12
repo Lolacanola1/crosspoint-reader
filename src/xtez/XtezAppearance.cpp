@@ -142,7 +142,9 @@ int installedFontFamilies() { return static_cast<int>(sdFontSystem.registry().ge
 
 // Draws a sleep image full screen with the panel's gray levels, the way the
 // sleep screen will show it.
-bool drawPreview(GfxRenderer& renderer, const MappedInputManager& input, const std::string& path) {
+bool drawPreview(GfxRenderer& renderer, const MappedInputManager& input, const std::string& path,
+                 const char* back = "Back", const char* confirm = "Use this", const char* prev = "Prev",
+                 const char* next = "Next") {
   HalFile file;
   if (!Storage.openFileForRead("XTEZ", path, file)) return false;
   Bitmap bitmap(file, true);
@@ -158,7 +160,7 @@ bool drawPreview(GfxRenderer& renderer, const MappedInputManager& input, const s
   renderer.clearScreen();
   if (!renderer.drawBitmap(bitmap, x, y, W, H)) return false;
   // Button hints ride in the B/W pass, so they show over the image.
-  xtez::drawHints(renderer, input, "Back", "Use this", "Prev", "Next");
+  xtez::drawHints(renderer, input, back, confirm, prev, next);
   if (!bitmap.hasGreyscale()) {
     renderer.displayBuffer(HalDisplay::HALF_REFRESH);
     return true;
@@ -204,6 +206,14 @@ bool drawPreview(GfxRenderer& renderer, const MappedInputManager& input, const s
 
 }  // namespace
 
+namespace xtez {
+bool drawSleepPreview(GfxRenderer& renderer, const MappedInputManager& input, const std::string& path,
+                      const char* back, const char* confirm) {
+  return drawPreview(renderer, input, path, back, confirm, "", "");
+}
+void useSleepImage(const std::string& path) { applyChoice(SleepMode::CUSTOM, path); }
+}  // namespace xtez
+
 // ===== Settings menu =============================================================
 
 XtezSettingsActivity::XtezSettingsActivity(GfxRenderer& r, MappedInputManager& m)
@@ -216,6 +226,8 @@ void XtezSettingsActivity::refreshEntries() {
   entries = {
       {"Sleep background", "Now: " + choiceLabel() + "  -  preview and choose",
        [&r, &m] { activityManager.pushActivity(std::make_unique<XtezBackgroundsActivity>(r, m)); }},
+      {"Photo from iPhone", "Turn a photo into your sleep screen - scan, pick, done",
+       [&r, &m] { activityManager.pushActivity(std::make_unique<XtezPhotoDropActivity>(r, m)); }},
       {"Reading font", "Now: " + fontLabel() + "  -  " + std::to_string(fonts) + " fonts installed",
        [&r, &m] {
          activityManager.pushActivity(std::make_unique<TextSettingsActivity>(r, m, &sdFontSystem.registry(),
@@ -247,6 +259,7 @@ void XtezBackgroundsActivity::rebuild() {
   const bool custom = SETTINGS.sleepScreen == SleepMode::CUSTOM;
   auto mark = [](bool on) { return on ? std::string("In use") : std::string(); };
 
+  rows.push_back({Row::Photo, -1, "Add a photo from your iPhone", "Scan a code, pick a photo - it is converted for you"});
   rows.push_back({Row::Shuffle, -1, "Shuffle all backgrounds",
                   images.empty() ? "No backgrounds yet - download them below"
                                  : (custom && (choice.empty() || choice == "shuffle") ? "In use - a different one each sleep"
@@ -293,6 +306,9 @@ void XtezBackgroundsActivity::choose(const Row& row) {
     case Row::Blank:
       applyChoice(SleepMode::BLANK, currentChoice());
       break;
+    case Row::Photo:
+      activityManager.pushActivity(std::make_unique<XtezPhotoDropActivity>(renderer, mappedInput));
+      return;
     case Row::Download:
       activityManager.pushActivity(std::make_unique<XtezBackgroundDownloadActivity>(renderer, mappedInput));
       return;

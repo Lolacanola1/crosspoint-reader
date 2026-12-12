@@ -15,6 +15,7 @@
 #include <BlePageTurner.h>
 #include <Logging.h>
 #include <NimBLEDevice.h>
+#include <NimBLEHIDDevice.h>
 #include <esp_heap_caps.h>
 
 #include <algorithm>
@@ -213,10 +214,41 @@ bool XtezLinkActivity::startRadio() {
   server->setCallbacks(&serverCallbacks, false);
   server->advertiseOnDisconnect(false);  // restarted from loop()
 
-  // Advertising: flags + "solicits ANCS" (128-bit, little-endian), name in
-  // the scan response.
+  // iOS lists a Bluetooth LE accessory in Settings > Bluetooth only when it is
+  // a standard accessory type; a bare ANCS solicitation stays invisible. So
+  // the X4 also presents the standard HID service as a media remote
+  // (Consumer Control only: no keyboard, so the iPhone's on-screen keyboard
+  // is unaffected). It never sends a key; it only makes pairing possible
+  // from Settings, after which iOS reconnects to it by itself.
+  static uint8_t reportMap[] = {
+      0x05, 0x0C,        // Usage Page (Consumer)
+      0x09, 0x01,        // Usage (Consumer Control)
+      0xA1, 0x01,        // Collection (Application)
+      0x85, 0x01,        //   Report ID (1)
+      0x15, 0x00,        //   Logical Minimum (0)
+      0x26, 0xFF, 0x03,  //   Logical Maximum (1023)
+      0x19, 0x00,        //   Usage Minimum (0)
+      0x2A, 0xFF, 0x03,  //   Usage Maximum (1023)
+      0x75, 0x10,        //   Report Size (16)
+      0x95, 0x01,        //   Report Count (1)
+      0x81, 0x00,        //   Input (Data, Array)
+      0xC0,              // End Collection
+  };
+  auto* hid = new NimBLEHIDDevice(server);  // lives until the exit restart
+  hid->setManufacturer("XT-EZ");
+  hid->setPnp(0x02, 0x303A, 0x4558, 0x0100);  // USB-IF vendor id source, Espressif VID
+  hid->setHidInfo(0x00, 0x01);
+  hid->setReportMap(reportMap, sizeof(reportMap));
+  hid->getInputReport(1);
+  hid->setBatteryLevel(100);
+  server->start();
+
+  // Advertising: flags, appearance (HID), HID service, "solicits ANCS"
+  // (128-bit, little-endian) = 29 of 31 bytes; name in the scan response.
   NimBLEAdvertisementData adv;
   adv.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+  adv.setAppearance(0x03C0);  // Generic HID
+  adv.addServiceUUID(NimBLEUUID(static_cast<uint16_t>(0x1812)));
   const NimBLEUUID ancs(kAncsService);
   std::vector<uint8_t> solicit = {17, 0x15};
   const uint8_t* u = ancs.getValue();
@@ -396,7 +428,7 @@ void XtezLinkActivity::render(RenderLock&&) {
       break;
     case Phase::Waiting:
       status = "Waiting for your iPhone";
-      hint = "iPhone: Settings > Bluetooth > tap XT-EZ";
+      hint = "iPhone: Settings > Bluetooth > Other Devices > tap XT-EZ";
       break;
     case Phase::Securing:
       status = "Pairing...";

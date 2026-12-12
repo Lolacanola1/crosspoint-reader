@@ -244,7 +244,7 @@ class XtezTimeSyncActivity final : public Activity {
 // by SleepActivity in Custom mode.
 class XtezBackgroundsActivity final : public Activity {
   struct Row {
-    enum Kind { Shuffle, Image, Cover, Dark, Light, Blank, Download } kind;
+    enum Kind { Photo, Shuffle, Image, Cover, Dark, Light, Blank, Download } kind;
     int image;
     std::string title;
     std::string subtitle;
@@ -346,3 +346,48 @@ class XtezLinkActivity final : public Activity {
   int received = 0, preExisting = 0, fetched = 0, timeouts = 0, lastReason = 0;
   size_t heapBefore = 0, heapAfterStart = 0, heapConnected = 0;
 };
+
+// ---- Photo from iPhone (Settings > Photo from iPhone) ----------------------
+// The X4 opens its own password-protected Wi-Fi (WPA2, new password each
+// time) and shows two codes: one the iPhone camera uses to join it, one that
+// opens the photo page in Safari. The page crops, converts and dithers the
+// photo to the panel's four grays in the browser, then sends a ready-made
+// 480x800 image, which becomes the sleep screen. No app, no internet.
+class WebServer;
+class DNSServer;
+class HalFile;
+class XtezPhotoDropActivity final : public Activity {
+ public:
+  enum class State { Starting, Join, Open, Receiving, Received, Failed };
+  XtezPhotoDropActivity(GfxRenderer& r, MappedInputManager& m) : Activity("XtezPhotoDrop", r, m) {}
+  ~XtezPhotoDropActivity() override;
+  void onEnter() override;
+  void onExit() override;
+  void loop() override;
+  bool skipLoopDelay() override { return true; }
+  bool preventAutoSleep() override { return true; }
+  void render(RenderLock&&) override;
+
+ private:
+  void startNetwork();
+  void handleUpload();
+  void finishUpload();
+
+  State state = State::Starting;
+  std::string ssid, password, error, lastPath, tmpPath;
+  WebServer* server = nullptr;
+  DNSServer* dns = nullptr;
+  HalFile* upFile = nullptr;
+  bool fileOpen = false;
+  bool uploadOk = false;
+  size_t uploadBytes = 0;
+  int received = 0;
+};
+
+namespace xtez {
+// Full-screen sleep-image preview (four grays) with the given button hints.
+bool drawSleepPreview(GfxRenderer& renderer, const MappedInputManager& input, const std::string& path,
+                      const char* back, const char* confirm);
+// Makes the image the sleep screen (Custom mode).
+void useSleepImage(const std::string& path);
+}  // namespace xtez

@@ -11,133 +11,6 @@
 
 using xtez::Btn;
 
-// ===== Inbox =====================================================================
-// inbox.txt: one notification per line, "App|Title|Message" (newest last).
-// mode.txt: 0 Connected, 1 Essential, 2 Reading, 3 Offline.
-
-namespace {
-constexpr const char* kModeNames[] = {"Connected", "Essential", "Reading", "Offline"};
-constexpr const char* kModeHelp[] = {
-    "All approved apps alert you.",
-    "Calls, messages and reminders only.",
-    "Alerts collect silently while you read.",
-    "Radio off. Nothing interrupts.",
-};
-
-void splitNotification(const std::string& line, std::string& app, std::string& title, std::string& body) {
-  const size_t a = line.find('|');
-  const size_t b = a == std::string::npos ? std::string::npos : line.find('|', a + 1);
-  if (a == std::string::npos) {
-    app.clear();
-    title = line;
-    body.clear();
-    return;
-  }
-  app = line.substr(0, a);
-  if (b == std::string::npos) {
-    title = line.substr(a + 1);
-    body.clear();
-  } else {
-    title = line.substr(a + 1, b - a - 1);
-    body = line.substr(b + 1);
-  }
-}
-}  // namespace
-
-const char* XtezInboxActivity::modeName(const int mode) { return kModeNames[std::clamp(mode, 0, 3)]; }
-
-int XtezInboxActivity::loadMode() {
-  const std::string s = xtez::readText("mode.txt");
-  if (s.empty() || s[0] < '0' || s[0] > '3') return 1;
-  return s[0] - '0';
-}
-
-int XtezInboxActivity::unreadCount() { return static_cast<int>(xtez::readLines("inbox.txt").size()); }
-
-void XtezInboxActivity::onEnter() {
-  Activity::onEnter();
-  items = xtez::readLines("inbox.txt");
-  std::reverse(items.begin(), items.end());  // newest first
-  if (items.size() > 40) items.resize(40);
-  mode = loadMode();
-  selected = 0;
-  requestUpdate(true);
-}
-
-void XtezInboxActivity::loop() {
-  const int n = 1 + static_cast<int>(items.size()) + (items.empty() ? 0 : 1);
-  if (mappedInput.wasReleased(Btn::Back)) {
-    finish();
-    return;
-  }
-  if (xtez::prevPressed(mappedInput)) {
-    selected = (selected + n - 1) % n;
-    requestUpdate();
-  } else if (xtez::nextPressed(mappedInput)) {
-    selected = (selected + 1) % n;
-    requestUpdate();
-  } else if (mappedInput.wasReleased(Btn::Confirm)) {
-    if (selected == 0) {
-      mode = (mode + 1) % 4;
-      xtez::writeText("mode.txt", std::to_string(mode));
-    } else if (selected == n - 1 && !items.empty()) {
-      items.clear();
-      xtez::writeText("inbox.txt", "");
-      selected = 0;
-    }
-    requestUpdate();
-  }
-}
-
-void XtezInboxActivity::render(RenderLock&&) {
-  const Rect c = xtez::beginPage(renderer, "Inbox");
-  const int x = c.x + 8;
-  const int w = c.width - 16;
-  int y = c.y;
-
-  xtez::drawRow(renderer, x, y, w, 70, std::string("Mode: ") + kModeNames[mode], kModeHelp[mode], selected == 0);
-  y += 78;
-
-  const int lineH = renderer.getLineHeight(SMALL_FONT_ID);
-  if (items.empty()) {
-    y += 30;
-    renderer.drawCenteredText(UI_12_FONT_ID, y, "No notifications", true, EpdFontFamily::BOLD);
-    y += renderer.getLineHeight(UI_12_FONT_ID) + 12;
-    renderer.drawCenteredText(SMALL_FONT_ID, y, "iPhone alerts appear here once XT-EZ Link");
-    renderer.drawCenteredText(SMALL_FONT_ID, y + lineH, "is paired (Connected release, 0.3).");
-    renderer.drawCenteredText(SMALL_FONT_ID, y + 3 * lineH, "Offline test: put App|Title|Message lines");
-    renderer.drawCenteredText(SMALL_FONT_ID, y + 4 * lineH, "in /.xtez/inbox.txt on the SD card.");
-  } else {
-    const int rowH = 84;
-    const int n = static_cast<int>(items.size()) + 1;  // + clear row
-    const int perPage = std::max(1, (c.y + c.height - y) / rowH);
-    const int sel = std::max(0, selected - 1);
-    const int first = (sel / perPage) * perPage;
-    for (int i = first; i < n && i < first + perPage; ++i) {
-      const bool isSel = selected == i + 1;
-      const int ry = y + (i - first) * rowH;
-      if (i == n - 1) {
-        xtez::drawRow(renderer, x, ry, w, 56, "Clear all", "", isSel);
-        continue;
-      }
-      std::string app, title, body;
-      splitNotification(items[i], app, title, body);
-      if (isSel) renderer.fillRoundedRect(x, ry, w, rowH - 6, 8, Color::Black);
-      const bool ink = !isSel;
-      renderer.drawText(SMALL_FONT_ID, x + 16, ry + 6, xtez::fit(renderer, SMALL_FONT_ID, app, w - 32).c_str(), ink,
-                        EpdFontFamily::BOLD);
-      renderer.drawText(UI_10_FONT_ID, x + 16, ry + 6 + lineH,
-                        xtez::fit(renderer, UI_10_FONT_ID, title, w - 32, EpdFontFamily::BOLD).c_str(), ink,
-                        EpdFontFamily::BOLD);
-      renderer.drawText(SMALL_FONT_ID, x + 16, ry + 8 + lineH + renderer.getLineHeight(UI_10_FONT_ID),
-                        xtez::fit(renderer, SMALL_FONT_ID, body, w - 32).c_str(), ink);
-      if (!isSel) renderer.drawLine(x + 16, ry + rowH - 4, x + w - 16, ry + rowH - 4, true);
-    }
-  }
-  xtez::drawHints(renderer, mappedInput, "Back", selected == 0 ? "Mode" : "Select", "Up", "Down");
-  xtez::present(renderer);
-}
-
 // ===== Today =====================================================================
 
 namespace {
@@ -269,14 +142,13 @@ void XtezAboutActivity::render(RenderLock&&) {
   int y = c.y + 8;
   renderer.drawText(NOTOSANS_18_FONT_ID, x, y, xtez::kVersion, true, EpdFontFamily::BOLD);
   y += renderer.getLineHeight(NOTOSANS_18_FONT_ID) + 4;
-  renderer.drawText(UI_10_FONT_ID, x, y, "Read better. Stay connected. Fewer distractions.");
+  renderer.drawText(UI_10_FONT_ID, x, y, "Read better. Fewer distractions.");
   y += renderer.getLineHeight(UI_10_FONT_ID) + 24;
   const char* lines[] = {
       "Your data lives on the SD card in /.xtez:",
       "  priorities.txt   one task per line",
       "  agenda.txt       today's schedule",
       "  habits.txt       one habit per line",
-      "  inbox.txt        App|Title|Message",
       "  words.txt        extra 5-letter words",
       "",
       "Notes: put .txt or .md files in /notes.",

@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -13,6 +14,7 @@ class XtezMenuActivity : public Activity {
     std::string title;
     std::string subtitle;
     std::function<void()> open;
+    const uint8_t* icon = nullptr;  // home tiles only
   };
 
  protected:
@@ -23,6 +25,8 @@ class XtezMenuActivity : public Activity {
   bool refreshOnReturn = false;
   // Rebuild subtitles each time the screen is shown (state may have changed).
   virtual void refreshEntries() {}
+  // Header clock tick (root only) and subtitle refresh after sub-screens.
+  void tickCommon();
 
  public:
   XtezMenuActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title)
@@ -32,12 +36,16 @@ class XtezMenuActivity : public Activity {
   void render(RenderLock&&) override;
 };
 
+// XT-EZ Home: a date card and a 2 x 3 grid of icon tiles.
 class XtezHomeActivity final : public XtezMenuActivity {
   void refreshEntries() override;
+  std::string heroDate, heroLine;
 
  public:
   XtezHomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
   bool isHomeActivity() const override { return true; }
+  void loop() override;
+  void render(RenderLock&&) override;
 };
 
 class XtezToolsActivity final : public XtezMenuActivity {

@@ -99,7 +99,7 @@ class ActivityManager {
   void goToFullScreenMessage(std::string message, EpdFontFamily::Style style = EpdFontFamily::REGULAR);
   void goToCrashReport();
   void goHome(HomeMenuItem initialMenuItem = HomeMenuItem::NONE, bool cleanInitialRefresh = false);
-  // XT-EZ: the six-section home (Read, Inbox, Today, Tools, Play, Settings).
+  // XT-EZ: the icon home (Read, Today, Tools, Play, Photo, Settings).
   void goToXtezHome();
 
   // This will move current activity to stack instead of deleting it

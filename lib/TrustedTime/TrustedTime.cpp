@@ -71,7 +71,8 @@ void configureSntp() {
   const char* currentTz = getenv("TZ");
   char timezone[64];
   snprintf(timezone, sizeof(timezone), "%s", currentTz ? currentTz : "UTC0");
-  configTzTime(timezone, "pool.ntp.org");
+  // Fallbacks for networks that block or slow-resolve the NTP pool.
+  configTzTime(timezone, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
 }
 
 }  // namespace
@@ -127,10 +128,15 @@ bool syncNow(const uint32_t timeoutMs) {
   // configureSntp() (configTzTime) restarts SNTP if already running.
   configureSntp();
   const unsigned long deadline = millis() + timeoutMs;
-  while (sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED && static_cast<long>(deadline - millis()) > 0) {
+  // sntp_get_sync_status() reports COMPLETED once and then resets to RESET, so
+  // read it exactly once per pass and keep that answer. (Reading it again after
+  // the loop always saw RESET, so every successful sync was reported failed.)
+  sntp_sync_status_t status = sntp_get_sync_status();
+  while (status != SNTP_SYNC_STATUS_COMPLETED && static_cast<long>(deadline - millis()) > 0) {
     delay(100);
+    status = sntp_get_sync_status();
   }
-  const bool synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED;
+  const bool synced = status == SNTP_SYNC_STATUS_COMPLETED;
   if (synced) note();
   return synced;
 }

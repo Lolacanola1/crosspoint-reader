@@ -16,6 +16,7 @@ import json
 import math
 import os
 import random
+import struct
 import sys
 import urllib.request
 import zlib
@@ -88,6 +89,28 @@ def noise_field(seed, octaves=4, scale=1.0):
         return sum(amp * math.sin(fx * x + fy * y + ph) for fx, fy, ph, amp in waves)
 
     return value
+
+
+def save_bmp4(img, path):
+    """4-bit BMP with a 4-entry palette of the panel's native grays: half the
+    size of an 8-bit BMP and still a standard format any viewer opens."""
+    w, h = img.size
+    px = img.load()
+    row_bytes = ((w * 4 + 31) // 32) * 4
+    palette = b"".join(bytes((v, v, v, 0)) for v in LEVELS)
+    offset = 14 + 40 + len(palette)
+    out = bytearray()
+    out += b"BM" + struct.pack("<IHHI", offset + row_bytes * h, 0, 0, offset)
+    out += struct.pack("<IiiHHIIiiII", 40, w, h, 1, 4, 0, row_bytes * h, 2835, 2835, 4, 4)
+    out += palette
+    for y in range(h - 1, -1, -1):  # bottom-up rows
+        row = bytearray(row_bytes)
+        for x in range(0, w, 2):
+            lo = px[x + 1, y] if x + 1 < w else 0
+            row[x // 2] = (px[x, y] << 4) | lo
+        out += row
+    with open(path, "wb") as fh:
+        fh.write(out)
 
 
 # ---------------------------------------------------------------- designs
@@ -335,7 +358,7 @@ def main():
         used = {v for v in img.getdata()}
         assert used <= {0, 1, 2, 3}, used
         path = os.path.join(sleep_dir, name + ".bmp")
-        img.save(path, "BMP")
+        save_bmp4(img, path)
         thumbs.append(img.convert("L").resize((W // 3, H // 3), Image.LANCZOS))
         print(f"background {name}: ok")
 

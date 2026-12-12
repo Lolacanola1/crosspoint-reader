@@ -31,6 +31,7 @@
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
+#include "xtez/XtezCommon.h"
 
 namespace {
 // Metalio: B/W sleep images use the full 0xF7 waveform instead of HALF (two
@@ -862,6 +863,13 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
 }
 
 void SleepActivity::renderCustomSleepScreen() const {
+  // XT-EZ: a background picked in Settings > Sleep background ("shuffle" or
+  // empty falls through to CrossPoint's own order).
+  {
+    std::string chosen = xtez::readText("sleep.txt");
+    while (!chosen.empty() && (chosen.back() == '\n' || chosen.back() == '\r' || chosen.back() == ' ')) chosen.pop_back();
+    if (!chosen.empty() && chosen != "shuffle" && renderCustomSleepBmp(chosen)) return;
+  }
   // /sleep.bmp on the SD root takes priority over both custom sleep directories.
   if (renderCustomSleepBmp("/sleep.bmp")) return;
 

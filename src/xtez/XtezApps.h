@@ -237,6 +237,50 @@ class XtezTimeSyncActivity final : public Activity {
   void render(RenderLock&&) override;
 };
 
+// ---- Sleep backgrounds (Settings > Sleep background) -------------------------
+// Lists the images in /sleep and /.sleep with a full-screen preview, plus the
+// built-in sleep styles. The pick is stored in /.xtez/sleep.txt and honoured
+// by SleepActivity in Custom mode.
+class XtezBackgroundsActivity final : public Activity {
+  struct Row {
+    enum Kind { Shuffle, Image, Cover, Dark, Light, Blank, Download } kind;
+    int image;
+    std::string title;
+    std::string subtitle;
+  };
+  std::vector<std::string> images;
+  std::vector<Row> rows;
+  int selected = 0;
+  int previewIndex = -1;  // >= 0 while an image is shown full screen
+  void rebuild();
+  void choose(const Row& row);
+
+ public:
+  XtezBackgroundsActivity(GfxRenderer& r, MappedInputManager& m) : Activity("XtezBackgrounds", r, m) {}
+  void onEnter() override;
+  void loop() override;
+  void render(RenderLock&&) override;
+};
+
+// Fetches XT-EZ's sleep backgrounds into /sleep over Wi-Fi.
+class XtezBackgroundDownloadActivity final : public Activity {
+  enum class State { Working, Done, Partial, Failed };
+  State state = State::Working;
+  int done = 0;
+  int failed = 0;
+  bool ownsWifi = false;
+  bool waitingForWifi = false;
+  void runDownloads();
+
+ public:
+  XtezBackgroundDownloadActivity(GfxRenderer& r, MappedInputManager& m) : Activity("XtezBgDownload", r, m) {}
+  void onEnter() override;
+  void onExit() override;
+  void loop() override;
+  bool skipLoopDelay() override { return true; }
+  void render(RenderLock&&) override;
+};
+
 // ---- About / device ----------------------------------------------------------
 class XtezAboutActivity final : public Activity {
  public:

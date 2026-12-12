@@ -44,6 +44,15 @@ class XtezToolsActivity final : public XtezMenuActivity {
   XtezToolsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
 };
 
+// XT-EZ Settings: sleep background, reading font, font downloads, time sync,
+// and the full CrossPoint settings.
+class XtezSettingsActivity final : public XtezMenuActivity {
+  void refreshEntries() override;
+
+ public:
+  XtezSettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
+};
+
 class XtezPlayActivity final : public XtezMenuActivity {
   void refreshEntries() override;
 

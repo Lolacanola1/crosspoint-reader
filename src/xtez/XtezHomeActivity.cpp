@@ -80,7 +80,7 @@ void XtezHomeActivity::refreshEntries() {
   entries.push_back({"Today", XtezTodayActivity::summary(), pushOf<XtezTodayActivity>(r, m)});
   entries.push_back({"Tools", "Measure, convert, focus, habits", pushOf<XtezToolsActivity>(r, m)});
   entries.push_back({"Play", XtezWordActivity::summary(), pushOf<XtezPlayActivity>(r, m)});
-  entries.push_back({"Settings", "Display, reader, buttons, Wi-Fi", [] { activityManager.goToSettings(); }});
+  entries.push_back({"Settings", "Sleep background, fonts, time, all settings", pushOf<XtezSettingsActivity>(r, m)});
 }
 
 // ---- Tools ------------------------------------------------------------------------

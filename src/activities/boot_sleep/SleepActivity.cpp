@@ -1203,16 +1203,17 @@ void SleepActivity::renderLastScreenSleepScreen() const {
 }
 
 void SleepActivity::renderBlankSleepScreen() const {
-  if (xtez::cleanLevel() >= xtez::kCleanStrong) {
-    // Deep clean: drive every pixel fully black, then fully white, so no
-    // trace of the last screen survives into the sleep image.
+  // XT-EZ deep clean before every sleep screen. A page that sat on the panel
+  // for a long reading session leaves charge in the particles that one white
+  // pass does not clear, so it showed through the sleep image. Each cycle
+  // drives every pixel fully black, then fully white, with the full (0xF7)
+  // waveform: 2 cycles by default (Strong), 1 on Standard, 3 on Maximum.
+  const int level = xtez::cleanLevel();
+  const int cycles = level == xtez::kCleanStandard ? 1 : (level == xtez::kCleanMaximum ? 3 : 2);
+  for (int i = 0; i < cycles; ++i) {
     renderer.clearScreen(0x00);
     renderer.displayBuffer(HalDisplay::FULL_REFRESH);
+    renderer.clearScreen();
+    renderer.displayBuffer(HalDisplay::FULL_REFRESH);
   }
-  renderer.clearScreen();
-  // XT-EZ: the white clean pass before every sleep image uses the full
-  // waveform. The single-pass HALF clean left the last app (often many fast
-  // refreshes deep) ghosting through the sleep screen for hours. The sleep
-  // image itself still paints with kSleepClean.
-  renderer.displayBuffer(HalDisplay::FULL_REFRESH);
 }

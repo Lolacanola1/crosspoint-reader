@@ -2,6 +2,7 @@
 
 #include <LibraryIndexFile.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -181,6 +182,23 @@ class LibraryListActivity final : public UiTabListActivity {
   std::vector<std::string> winTitles;
   std::vector<std::string> winAuthors;
   std::vector<std::string> winHeaders;
+
+#ifdef XTEZ_BOOK_LISTS
+  // XT-EZ: each book row shows its cover in the icon slot. winCovers holds the
+  // visible rows' cover thumbnail paths ("" draws a plain book). Covers that
+  // do not exist yet are queued and made one at a time from loop(), then the
+  // page redraws with them; books without a usable cover are remembered.
+  std::vector<std::string> winCovers;
+  std::vector<std::string> coverQueue;
+  std::vector<std::string> coverFailed;
+  std::atomic<int> coversPending{0};  // coverQueue size, readable without the render lock
+  bool bookPathFor(int entry, std::string& path);
+  std::string coverFor(const std::string& bookPath);
+  void makeNextCover();
+  void paintCover(const freeink::ui::ListItem& item, freeink::ui::Rect slot, bool selected);
+  static void paintCoverTrampoline(void* ctx, const freeink::ui::ListItem& item, freeink::ui::Rect slot,
+                                   bool selected);
+#endif
 
   // Pinned overlay state: per store entry its RecentAsc row (0xFFFF when the
   // book is not in the index), and the current-direction rows to skip, sorted

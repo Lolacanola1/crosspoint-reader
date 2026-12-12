@@ -85,6 +85,35 @@ LIST_EDITS = [
 """,
     ),
     (
+        "struct ListNav;\n",
+        """#ifdef XTEZ_BOOK_LISTS
+// XT-EZ: a screen can paint over a row's icon slot (the library draws each
+// book's cover there). Called right after the icon, with the slot rectangle.
+struct XtezIconPainter {
+  void (*fn)(void *ctx, const ListItem &item, Rect slot, bool selected) = nullptr;
+  void *ctx = nullptr;
+};
+inline XtezIconPainter &xtezIconPainter() {
+  static XtezIconPainter painter;
+  return painter;
+}
+#endif
+
+struct ListNav;
+""",
+    ),
+    (
+        """      frame.target().bitmap(iconRect, icon, BitmapMode::Contain,
+                            style.foreground);
+""",
+        """      frame.target().bitmap(iconRect, icon, BitmapMode::Contain,
+                            style.foreground);
+#ifdef XTEZ_BOOK_LISTS
+      if (!partial && xtezIconPainter().fn) xtezIconPainter().fn(xtezIconPainter().ctx, item, iconRect, xtezSel);
+#endif
+""",
+    ),
+    (
         """    if (!partial && props.selectedIndex == static_cast<int16_t>(i) &&
         props.selectionMarker != SelectionMarker::None) {""",
         """    if (XTEZ_LIST_MARKERS && !partial && props.selectedIndex == static_cast<int16_t>(i) &&

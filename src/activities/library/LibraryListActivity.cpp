@@ -1,6 +1,9 @@
 #include "LibraryListActivity.h"
 
+#include <Bitmap.h>
 #include <BoardConfig.h>
+#include <Epub.h>
+#include <FsHelpers.h>
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
@@ -9,9 +12,12 @@
 #include <LibraryText.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <Txt.h>
 #include <Utf8.h>
+#include <Xtc.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 
 #include "CrossPointSettings.h"
@@ -31,6 +37,17 @@ namespace fui = freeink::ui;
 
 namespace {
 constexpr int SIDE_PADDING = 12;
+
+#ifdef XTEZ_BOOK_LISTS
+// Cover thumbnails in library rows: 2:3 books, XTEZ_COVER_H tall.
+#define XTEZ_COVER_H 60
+constexpr int16_t XTEZ_COVER_W = XTEZ_COVER_H * 2 / 3;
+// An empty (all clear) mask the list sizes the icon slot from.
+const uint8_t kXtezCoverSlotData[((XTEZ_COVER_W + 7) / 8) * XTEZ_COVER_H] = {};
+const freeink::ui::BitmapRef kXtezCoverSlot{kXtezCoverSlotData, static_cast<uint16_t>(XTEZ_COVER_W),
+                                            static_cast<uint16_t>(XTEZ_COVER_H), freeink::ui::BitmapFormat::Mask1,
+                                            true};
+#endif
 
 // Side clearance for the footer text in the panel's bottom corners.
 int bottomCornerClearance() {
@@ -749,7 +766,123 @@ bool LibraryListActivity::rowTextFor(const int entry, std::string& title, std::s
   return true;
 }
 
+#ifdef XTEZ_BOOK_LISTS
+bool LibraryListActivity::bookPathFor(const int entry, std::string& path) {
+  path.clear();
+  if (entry < pinnedCount()) {
+    const RecentBook* book = storeBook(entry);
+    if (!book) return false;
+    path = book->path;
+    return !path.empty();
+  }
+  if (!index.isOpen()) return false;
+  const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(rowFor(entry)));
+  if (ordinal == 0xFFFF) return false;
+  library::ClixRecord record{};
+  return index.readRecord(ordinal, record) && index.readPath(record, path) && !path.empty();
+}
+
+// The cover thumbnail for a book when it exists; otherwise queue it and draw a
+// plain book for now. Constructors only derive cache paths (no parsing).
+std::string LibraryListActivity::coverFor(const std::string& bookPath) {
+  if (std::find(coverFailed.begin(), coverFailed.end(), bookPath) != coverFailed.end()) return {};
+  std::string thumb;
+  if (FsHelpers::hasReflowableBookExtension(bookPath)) {
+    auto epub = makeUniqueNoThrow<Epub>(bookPath, "/.crosspoint");
+    if (epub) thumb = epub->getThumbBmpPath(XTEZ_COVER_H);
+  } else if (FsHelpers::hasXtcExtension(bookPath)) {
+    auto xtc = makeUniqueNoThrow<Xtc>(bookPath, "/.crosspoint");
+    if (xtc) thumb = xtc->getThumbBmpPath(XTEZ_COVER_H);
+  }
+  if (thumb.empty()) return {};
+  if (Storage.exists(thumb.c_str())) return thumb;
+  if (std::find(coverQueue.begin(), coverQueue.end(), bookPath) == coverQueue.end()) coverQueue.push_back(bookPath);
+  return {};
+}
+
+// Makes one missing cover (about a second), then redraws so it appears.
+void LibraryListActivity::makeNextCover() {
+  if (coversPending.load() == 0) return;
+  bool made = false;
+  {
+    RenderLock lock(*this);
+    if (coverQueue.empty()) {
+      coversPending = 0;
+      return;
+    }
+    const std::string bookPath = coverQueue.front();
+    coverQueue.erase(coverQueue.begin());
+    coversPending = static_cast<int>(coverQueue.size());
+    // Give the card to the book parser, as opening a book does.
+    const bool reopenIndex = index.isOpen();
+    index.close();
+    if (FsHelpers::hasReflowableBookExtension(bookPath)) {
+      auto epub = makeUniqueNoThrow<Epub>(bookPath, "/.crosspoint");
+      if (epub) {
+        const auto thumbPath = epub->getThumbBmpPath(XTEZ_COVER_H);
+        if (Txt::isTxtOrMd(bookPath)) {
+          const auto companion = Txt::findCompanionCoverImage(bookPath);
+          if (!companion.empty()) {
+            epub->setupCacheDir();
+            made = Txt::convertCoverImageToBmp(companion, thumbPath, XTEZ_COVER_H);
+          }
+        } else {
+          made = epub->generateThumbBmpFromSource(XTEZ_COVER_H);
+        }
+      }
+    } else if (FsHelpers::hasXtcExtension(bookPath)) {
+      auto xtc = makeUniqueNoThrow<Xtc>(bookPath, "/.crosspoint");
+      made = xtc && xtc->load() && xtc->generateThumbBmp(XTEZ_COVER_H);
+    }
+    if (reopenIndex && !index.open(library::libraryIndexPath())) LOG_ERR("LIB", "cannot reopen library index");
+    if (!made) {
+      LOG_DBG("LIB", "no cover for %s", bookPath.c_str());
+      coverFailed.push_back(bookPath);
+    }
+  }
+  if (made) requestUpdate();
+}
+
+void LibraryListActivity::paintCoverTrampoline(void* ctx, const fui::ListItem& item, fui::Rect slot,
+                                               const bool selected) {
+  static_cast<LibraryListActivity*>(ctx)->paintCover(item, slot, selected);
+}
+
+void LibraryListActivity::paintCover(const fui::ListItem& item, fui::Rect slot, const bool selected) {
+  const auto row = static_cast<size_t>(&item - winItems.data());
+  const Rect r{slot.x, slot.y, XTEZ_COVER_W, slot.height};
+  bool drawn = false;
+  if (row < winItems.size() && row < winCovers.size() && !winCovers[row].empty()) {
+    HalFile file;
+    if (Storage.openFileForRead("LIB", winCovers[row], file)) {
+      Bitmap bitmap(file);
+      if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
+        drawn = GUI.drawCoverThumbFill(renderer, bitmap, r, 0);
+      }
+      file.close();
+    }
+  }
+  if (!drawn) {
+    // A plain book: white cover, solid spine, first letter of the title.
+    renderer.fillRect(r.x, r.y, r.width, r.height, false);
+    renderer.fillRect(r.x, r.y, 6, r.height, true);
+    if (item.label && item.label[0]) {
+      const char letter[2] = {static_cast<char>(std::toupper(static_cast<unsigned char>(item.label[0]))), 0};
+      const int w = renderer.getTextWidth(UI_12_FONT_ID, letter, EpdFontFamily::BOLD);
+      renderer.drawText(UI_12_FONT_ID, r.x + 6 + (r.width - 6 - w) / 2,
+                        r.y + (r.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2, letter, true,
+                        EpdFontFamily::BOLD);
+    }
+  }
+  renderer.drawRect(r.x, r.y, r.width, r.height, 1, true);
+  if (selected) renderer.drawRect(r.x - 2, r.y - 2, r.width + 4, r.height + 4, 2, false);
+}
+#endif
+
 bool LibraryListActivity::handleCustomInput() {
+#ifdef XTEZ_BOOK_LISTS
+  makeNextCover();
+#endif
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
 
   if (lockNextConfirmRelease && mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
@@ -859,6 +992,13 @@ void LibraryListActivity::buildRows(UiScreen& screen) {
   // rows edge-to-edge.
   props.rowGap = std::max<int16_t>(screen.theme().listRowGap, 6);
   props.headerUnderline = false;
+#ifdef XTEZ_BOOK_LISTS
+  if (!groupsCollapsed) {
+    // Room for a cover beside every book.
+    props.iconSize = XTEZ_COVER_H;
+    props.rowHeight = std::max<int16_t>(props.rowHeight, XTEZ_COVER_H + 12);
+  }
+#endif
   syncTabListViewport(screen, props);
 
   // Keep one extra entry in the reusable window for a clipped trailing row.
@@ -866,6 +1006,10 @@ void LibraryListActivity::buildRows(UiScreen& screen) {
   if (winTitles.size() < cap) winTitles.resize(cap);
   if (winAuthors.size() < cap) winAuthors.resize(cap);
   if (!groupsCollapsed && winHeaders.size() < cap) winHeaders.resize(cap);
+#ifdef XTEZ_BOOK_LISTS
+  if (winCovers.size() < cap) winCovers.resize(cap);
+  coverQueue.clear();  // only the books on this page
+#endif
   winItems.clear();
   if (winItems.capacity() < cap) winItems.reserve(cap);
 
@@ -912,7 +1056,16 @@ void LibraryListActivity::buildRows(UiScreen& screen) {
 
     item.label = title.c_str();
     // Group headings stay bare; every book row gets its file-type icon.
+#ifdef XTEZ_BOOK_LISTS
+    if (!groupsCollapsed) {
+      std::string& cover = winCovers[static_cast<size_t>(rows)];
+      std::string bookPath;
+      cover = bookPathFor(entry, bookPath) ? coverFor(bookPath) : std::string();
+      item.icon = kXtezCoverSlot;  // reserves the slot; paintCover draws the book
+    }
+#else
     if (!groupsCollapsed && !rowFile.empty()) item.icon = listIconFor(UITheme::getFileIcon(rowFile), 32);
+#endif
     item.actionValue = static_cast<int16_t>(entry);
     winItems.push_back(item);
     rows++;
@@ -924,7 +1077,19 @@ void LibraryListActivity::buildRows(UiScreen& screen) {
 #if FREEINK_CAP_TOUCH
   configureSwipeDelete(screen, props);
 #endif
+#ifdef XTEZ_BOOK_LISTS
+  auto& painter = fui::xtezIconPainter();
+  if (!groupsCollapsed) {
+    painter.fn = &LibraryListActivity::paintCoverTrampoline;
+    painter.ctx = this;
+  }
   screen.list(props);
+  coversPending = static_cast<int>(coverQueue.size());
+  painter.fn = nullptr;
+  painter.ctx = nullptr;
+#else
+  screen.list(props);
+#endif
 #if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
   const int next = nav.drawnRows;
   const auto body = screen.body();

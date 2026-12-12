@@ -62,3 +62,27 @@ jobs:
             .pio/build/default/firmware.bin
             firmware.sha256
           if-no-files-found: error
+
+  sd-bundle:
+    # Sleep backgrounds (drawn by tools/xtez/make_sd_bundle.py) and a curated
+    # set of reading fonts from CrossPoint's font releases, ready to copy to SD.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Build SD-card bundle
+        run: |
+          set -euo pipefail
+          pip install pillow
+          python tools/xtez/make_sd_bundle.py xtez-bundle
+
+      - name: Upload SD-card bundle
+        uses: actions/upload-artifact@v6
+        with:
+          name: xt-ez-sd-bundle
+          path: xtez-bundle
+          if-no-files-found: error

@@ -209,7 +209,7 @@ void XtezTodayActivity::render(RenderLock&&) {
   renderer.drawText(NOTOSANS_18_FONT_ID, x, y, date.empty() ? "Today" : date.c_str(), true, EpdFontFamily::BOLD);
   y += renderer.getLineHeight(NOTOSANS_18_FONT_ID) + 2;
   renderer.drawText(SMALL_FONT_ID, x, y,
-                    clock.empty() ? "Clock not set - sync time in Settings > Clock" : ("Now " + clock).c_str());
+                    clock.empty() ? "Date not set - use Tools > Sync time" : ("Now " + clock).c_str());
   y += renderer.getLineHeight(SMALL_FONT_ID) + 18;
 
   renderer.drawText(SMALL_FONT_ID, x, y, "PRIORITIES", true, EpdFontFamily::BOLD);

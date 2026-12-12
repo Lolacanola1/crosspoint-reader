@@ -803,7 +803,7 @@ void XtezHabitsActivity::render(RenderLock&&) {
     y += rowH;
   }
   if (xtez::todayNumber() < 0) {
-    xtez::drawRow(renderer, x, y + 4, w, 60, "Start a new day", "No clock set - advance the history by hand",
+    xtez::drawRow(renderer, x, y + 4, w, 60, "Start a new day", "Date not set (Tools > Sync time) - advance by hand",
                   selected == static_cast<int>(habits.size()));
     y += 70;
   }

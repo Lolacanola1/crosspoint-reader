@@ -1196,5 +1196,9 @@ void SleepActivity::renderLastScreenSleepScreen() const {
 
 void SleepActivity::renderBlankSleepScreen() const {
   renderer.clearScreen();
-  renderer.displayBuffer(kSleepClean);
+  // XT-EZ: the white clean pass before every sleep image uses the full
+  // waveform. The single-pass HALF clean left the last app (often many fast
+  // refreshes deep) ghosting through the sleep screen for hours. The sleep
+  // image itself still paints with kSleepClean.
+  renderer.displayBuffer(HalDisplay::FULL_REFRESH);
 }

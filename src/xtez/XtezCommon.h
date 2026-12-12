@@ -6,6 +6,7 @@
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
 
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -15,7 +16,7 @@
 namespace xtez {
 
 constexpr const char* kDir = "/.xtez";
-constexpr const char* kVersion = "XT-EZ 0.5";
+constexpr const char* kVersion = "XT-EZ 0.6";
 
 using Btn = MappedInputManager::Button;
 
@@ -39,6 +40,14 @@ std::string readText(const char* name);
 bool writeText(const char* name, const std::string& text);
 std::vector<std::string> readLines(const char* name);
 bool writeLines(const char* name, const std::vector<std::string>& lines);
+
+// Force the next present() to do a clean refresh (call when arriving from a
+// non-XT-EZ screen such as the reader).
+void markNewScreen();
+
+// Local wall time from the RTC, or on the X4 from the Wi-Fi-synced system
+// clock. False until the time has been set once.
+bool localNow(struct tm& out);
 
 // Days since 1970-01-01 in local time, or -1 when the device has no clock.
 int todayNumber();

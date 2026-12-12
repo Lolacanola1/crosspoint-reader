@@ -216,6 +216,27 @@ class XtezHabitsActivity final : public Activity {
   void render(RenderLock&&) override;
 };
 
+// ---- Time sync ----------------------------------------------------------------
+// Sets the clock over Wi-Fi (SNTP). The X4 has no RTC chip, so this is what
+// gives Today, Daily Word and Habits a real date. Joins Wi-Fi through
+// CrossPoint's network picker when not connected, then restarts quietly to
+// free the Wi-Fi memory, as CrossPoint's own clock sync does.
+class XtezTimeSyncActivity final : public Activity {
+  enum class State { Syncing, Success, Failed };
+  State state = State::Syncing;
+  bool ownsWifi = false;
+  bool waitingForWifi = false;
+  void runSync();
+
+ public:
+  XtezTimeSyncActivity(GfxRenderer& r, MappedInputManager& m) : Activity("XtezTimeSync", r, m) {}
+  void onEnter() override;
+  void onExit() override;
+  void loop() override;
+  bool skipLoopDelay() override { return true; }
+  void render(RenderLock&&) override;
+};
+
 // ---- About / device ----------------------------------------------------------
 class XtezAboutActivity final : public Activity {
  public:

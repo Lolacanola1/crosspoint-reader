@@ -97,6 +97,7 @@ XtezToolsActivity::XtezToolsActivity(GfxRenderer& r, MappedInputManager& m)
       {"Timer", "Countdown for a task", pushOf<XtezTimerActivity>(r, m, TM::Countdown)},
       {"Stopwatch", "Elapsed time and laps", pushOf<XtezTimerActivity>(r, m, TM::Stopwatch)},
       {"Notes", "Text and Markdown files in /notes", [] { activityManager.goToFileBrowser("/notes"); }},
+      {"Sync time", "Set the date and clock over Wi-Fi", pushOf<XtezTimeSyncActivity>(r, m)},
       {"About XT-EZ", "Version, storage paths, credits", pushOf<XtezAboutActivity>(r, m)},
   };
 }

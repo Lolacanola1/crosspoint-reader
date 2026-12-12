@@ -2,7 +2,9 @@
 
 #include <HalClock.h>
 #include <HalStorage.h>
+#include <TrustedTime.h>
 
+#include <cstdio>
 #include <ctime>
 
 #include "CrossPointSettings.h"
@@ -13,7 +15,11 @@ namespace xtez {
 
 namespace {
 int fastRefreshes = 0;
-constexpr int kCleanEvery = 24;
+// A clean (HALF) refresh every 16 fast ones, and whenever a different screen
+// is drawn, so one app never ghosts into the next.
+constexpr int kCleanEvery = 16;
+std::string lastTitle;
+bool screenChanged = true;
 
 std::string pathFor(const char* name) {
   std::string p = kDir;
@@ -24,6 +30,10 @@ std::string pathFor(const char* name) {
 }  // namespace
 
 Rect beginPage(const GfxRenderer& renderer, const char* title) {
+  if (lastTitle != title) {
+    lastTitle = title;
+    screenChanged = true;
+  }
   renderer.clearScreen();
   const Rect header = UITheme::getInstance().getHeaderRect(renderer, true, false);
   GUI.drawHeader(renderer, header, title, nullptr, false);
@@ -39,8 +49,9 @@ void drawHints(GfxRenderer& renderer, const MappedInputManager& input, const cha
 }
 
 void present(const GfxRenderer& renderer, const bool forceClean) {
-  if (forceClean || ++fastRefreshes >= kCleanEvery) {
+  if (forceClean || screenChanged || ++fastRefreshes >= kCleanEvery) {
     fastRefreshes = 0;
+    screenChanged = false;
     renderer.displayBuffer(HalDisplay::HALF_REFRESH);
   } else {
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
@@ -92,10 +103,23 @@ bool writeLines(const char* name, const std::vector<std::string>& lines) {
   return writeText(name, text);
 }
 
+void markNewScreen() { screenChanged = true; }
+
+bool localNow(struct tm& out) {
+  // Boards with a battery-backed RTC report through halClock. The X4 has none:
+  // there the ESP32's own clock carries the time through sleep, set by SNTP on
+  // any Wi-Fi connection and kept across power-off by TrustedTime's floor.
+  if (halClock.isAvailable() && halClock.localTime(out) && out.tm_year >= 124) return true;
+  const int64_t now = trustedtime::trustedNow();
+  if (now <= 0) return false;
+  const time_t t = static_cast<time_t>(now);
+  localtime_r(&t, &out);
+  return out.tm_year >= 124;
+}
+
 int todayNumber() {
   struct tm t {};
-  if (!halClock.isAvailable() || !halClock.localTime(t)) return -1;
-  if (t.tm_year < 124) return -1;  // clock never set
+  if (!localNow(t)) return -1;
   // Days from civil (Howard Hinnant), avoids timegm and timezone drift.
   int y = t.tm_year + 1900;
   const int m = t.tm_mon + 1;
@@ -110,15 +134,22 @@ int todayNumber() {
 
 std::string todayLabel() {
   struct tm t {};
-  if (!halClock.isAvailable() || !halClock.localTime(t) || t.tm_year < 124) return {};
+  if (!localNow(t)) return {};
   char buf[40];
   strftime(buf, sizeof(buf), "%A, %B %d", &t);
   return buf;
 }
 
 std::string clockLabel() {
+  struct tm t {};
+  if (!localNow(t)) return {};
   char buf[12];
-  if (!halClock.isAvailable() || !halClock.formatTime(buf, sizeof(buf), SETTINGS.clockFormat == 1)) return {};
+  if (SETTINGS.clockFormat == 1) {
+    const int h12 = t.tm_hour % 12 == 0 ? 12 : t.tm_hour % 12;
+    snprintf(buf, sizeof(buf), "%d:%02d %s", h12, t.tm_min, t.tm_hour >= 12 ? "PM" : "AM");
+  } else {
+    snprintf(buf, sizeof(buf), "%02d:%02d", t.tm_hour, t.tm_min);
+  }
   return buf;
 }
 

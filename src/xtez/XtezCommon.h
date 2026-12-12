@@ -16,7 +16,7 @@
 namespace xtez {
 
 constexpr const char* kDir = "/.xtez";
-constexpr const char* kVersion = "XT-EZ 0.7";
+constexpr const char* kVersion = "XT-EZ 0.8";
 
 using Btn = MappedInputManager::Button;
 
@@ -28,8 +28,19 @@ Rect beginPage(const GfxRenderer& renderer, const char* title);
 void drawHints(GfxRenderer& renderer, const MappedInputManager& input, const char* back, const char* confirm,
                const char* prev, const char* next);
 
-// Fast refresh with a periodic half refresh to clear e-ink ghosting.
+// Fast refresh with clean refreshes on screen changes and at intervals set by
+// the Screen cleaning level, to clear e-ink ghosting.
 void present(const GfxRenderer& renderer, bool forceClean = false);
+// The next present() is a clock tick: fast, and not counted toward a clean.
+void presentQuietly();
+
+// Screen cleaning level (Settings > Screen cleaning), stored in /.xtez/clean.txt.
+constexpr int kCleanStandard = 0;
+constexpr int kCleanStrong = 1;
+constexpr int kCleanMaximum = 2;
+int cleanLevel();
+void setCleanLevel(int level);
+const char* cleanLevelName(int level);
 
 // Previous / next for vertical lists (side rocker and front arrows both work).
 bool prevPressed(const MappedInputManager& input);

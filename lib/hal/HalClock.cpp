@@ -7,6 +7,12 @@
 
 HalClock halClock;  // Singleton instance
 
+namespace {
+constexpr time_t kMinPlausibleEpoch = 1735689600;  // 2025-01-01 UTC
+}  // namespace
+
+bool HalClock::hasTime() const { return _available || time(nullptr) >= kMinPlausibleEpoch; }
+
 void HalClock::begin() {
   _available = _sdkRtc.begin();
   LOG_INF("CLK", _available ? "SDK RTC found" : "RTC not found");
@@ -72,7 +78,13 @@ bool HalClock::localTime(struct tm& out) const {
 bool HalClock::formatTime(char* buf, size_t bufSize, bool use12Hour) const {
   if (bufSize < (use12Hour ? 9u : 6u)) return false;
   struct tm local;
-  if (!localTime(local)) return false;
+  if (!localTime(local)) {
+    // No RTC chip: fall back to the SNTP-set system clock (kept through deep
+    // sleep, and across power-off by TrustedTime).
+    const time_t now = time(nullptr);
+    if (_available || now < kMinPlausibleEpoch) return false;
+    localtime_r(&now, &local);
+  }
 
   if (use12Hour) {
     const bool pm = local.tm_hour >= 12;

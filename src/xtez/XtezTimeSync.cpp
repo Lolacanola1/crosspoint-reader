@@ -10,6 +10,7 @@
 #include "XtezApps.h"
 #include "XtezCommon.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "activities/settings/TimezonePickerActivity.h"
 #include "fontIds.h"
 
 using xtez::Btn;
@@ -57,6 +58,7 @@ void XtezTimeSyncActivity::runSync() {
   if (ok) {
     trustedtime::note();
     SETTINGS.clockHasBeenSynced = 1;
+    SETTINGS.clockShowInHeader = 1;  // show it top-left from now on
     SETTINGS.saveToFile();
   }
   LOG_INF("XTEZ", "Time sync %s", ok ? "ok" : "failed");
@@ -69,6 +71,15 @@ void XtezTimeSyncActivity::loop() {
     if (waitingForWifi) return;  // the Wi-Fi picker is still open
     requestUpdateAndWait();
     runSync();
+    return;
+  }
+  if (state == State::Success && mappedInput.wasReleased(Btn::Right)) {
+    // Time zone picker; the clock updates when it returns.
+    startActivityForResult(std::make_unique<TimezonePickerActivity>(renderer, mappedInput),
+                           [this](const ActivityResult&) {
+                             SETTINGS.saveToFile();
+                             requestUpdate(true);
+                           });
     return;
   }
   if (mappedInput.wasReleased(Btn::Back) || mappedInput.wasReleased(Btn::Confirm)) finish();
@@ -87,7 +98,9 @@ void XtezTimeSyncActivity::render(RenderLock&&) {
       const std::string clock = xtez::clockLabel();
       renderer.drawCenteredText(NOTOSANS_18_FONT_ID, mid + 10, date.c_str(), true, EpdFontFamily::BOLD);
       renderer.drawCenteredText(UI_12_FONT_ID, mid + 60, clock.c_str());
-      renderer.drawCenteredText(SMALL_FONT_ID, mid + 110, "Wrong hour? Set your time zone in Settings > Clock.");
+      renderer.drawCenteredText(SMALL_FONT_ID, mid + 110,
+                                SETTINGS.clockTimezone == 255 ? "Time zone not set yet - press Right to choose it"
+                                                              : "Wrong hour? Press Right to change the time zone");
       break;
     }
     case State::Failed:
@@ -96,6 +109,6 @@ void XtezTimeSyncActivity::render(RenderLock&&) {
       break;
   }
   xtez::drawHints(renderer, mappedInput, state == State::Syncing ? "" : "Back", state == State::Syncing ? "" : "Done",
-                  "", "");
+                  "", state == State::Success ? "Time zone" : "");
   xtez::present(renderer);
 }

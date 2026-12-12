@@ -182,7 +182,7 @@ void SettingsActivity::rebuildSettings() {
   }
 
   // Clock configuration only exists where the RTC probe found hardware.
-  if (halClock.isAvailable()) {
+  {  // XT-EZ: always offered; boards without an RTC sync over Wi-Fi
     addAction(SettingsSection::General, StrId::STR_CLOCK, SettingAction::ClockSettings);
   }
   addAction(SettingsSection::Reader, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar);

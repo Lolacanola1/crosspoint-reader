@@ -20,6 +20,7 @@ class XtezMenuActivity : public Activity {
   std::vector<Entry> entries;
   int selected = 0;
   bool isRoot = false;
+  bool refreshOnReturn = false;
   // Rebuild subtitles each time the screen is shown (state may have changed).
   virtual void refreshEntries() {}
 

@@ -2,6 +2,7 @@
 
 #include <GfxRenderer.h>
 #include <HalClock.h>
+#include <TrustedTime.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <WiFi.h>
@@ -64,7 +65,8 @@ void ClockSyncActivity::runSync() {
     return;
   }
 
-  const bool ok = halClock.syncFromNTP();
+  // XT-EZ: without an RTC chip, set the system clock (kept by TrustedTime).
+  const bool ok = halClock.isAvailable() ? halClock.syncFromNTP() : trustedtime::syncNow(20000);
   if (!ok) {
     state = FAILED;
     requestUpdate();

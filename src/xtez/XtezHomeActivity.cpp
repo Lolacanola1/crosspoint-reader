@@ -26,6 +26,28 @@ void XtezMenuActivity::onEnter() {
 }
 
 void XtezMenuActivity::loop() {
+  if (isRoot) {
+    // Keep the header clock current: a quiet fast update once a minute.
+    static int lastMinute = -1;
+    struct tm now {};
+    if (xtez::localNow(now) && now.tm_min != lastMinute) {
+      const bool first = lastMinute < 0;
+      lastMinute = now.tm_min;
+      if (!first) {
+        xtez::presentQuietly();
+        requestUpdate();
+      }
+    }
+  }
+  if (refreshOnReturn) {
+    // Back from a sub-screen: subtitles may have changed there.
+    refreshOnReturn = false;
+    {
+      RenderLock lock(*this);
+      refreshEntries();
+    }
+    requestUpdate();
+  }
   const int n = static_cast<int>(entries.size());
   if (n == 0) return;
   if (xtez::prevPressed(mappedInput)) {
@@ -35,7 +57,10 @@ void XtezMenuActivity::loop() {
     selected = (selected + 1) % n;
     requestUpdate();
   } else if (mappedInput.wasReleased(Btn::Confirm)) {
-    if (entries[selected].open) entries[selected].open();
+    if (entries[selected].open) {
+      refreshOnReturn = true;
+      entries[selected].open();
+    }
   } else if (!isRoot && mappedInput.wasReleased(Btn::Back)) {
     finish();
   }

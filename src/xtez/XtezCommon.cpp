@@ -4,6 +4,7 @@
 #include <HalStorage.h>
 #include <TrustedTime.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 
@@ -15,11 +16,10 @@ namespace xtez {
 
 namespace {
 int fastRefreshes = 0;
-// A clean (HALF) refresh every 16 fast ones, and whenever a different screen
-// is drawn, so one app never ghosts into the next.
-constexpr int kCleanEvery = 16;
 std::string lastTitle;
 bool screenChanged = true;
+bool quietNext = false;
+int cachedCleanLevel = -1;
 
 std::string pathFor(const char* name) {
   std::string p = kDir;
@@ -48,10 +48,56 @@ void drawHints(GfxRenderer& renderer, const MappedInputManager& input, const cha
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 
+int cleanLevel() {
+  if (cachedCleanLevel < 0) {
+    const std::string t = readText("clean.txt");
+    cachedCleanLevel = t.empty() ? kCleanStrong : std::clamp(t[0] - '0', 0, 2);
+  }
+  return cachedCleanLevel;
+}
+
+void setCleanLevel(const int level) {
+  cachedCleanLevel = std::clamp(level, 0, 2);
+  writeText("clean.txt", std::to_string(cachedCleanLevel) + "\n");
+}
+
+const char* cleanLevelName(const int level) {
+  switch (level) {
+    case kCleanStandard:
+      return "Standard";
+    case kCleanMaximum:
+      return "Maximum";
+    default:
+      return "Strong";
+  }
+}
+
+void presentQuietly() { quietNext = true; }
+
+// Refresh pacing. A FAST update only redraws pixels that changed, so traces
+// of old content build up; HALF clears them with one flash, FULL with the
+// complete multi-flash waveform.
+//   Standard: HALF on a new screen, HALF after 16 fast updates.
+//   Strong:   HALF on a new screen, HALF after 6 fast updates.   (default)
+//   Maximum:  FULL on a new screen, every update HALF.
 void present(const GfxRenderer& renderer, const bool forceClean) {
-  if (forceClean || screenChanged || ++fastRefreshes >= kCleanEvery) {
+  const int level = cleanLevel();
+  if (quietNext && !forceClean && !screenChanged) {
+    // Clock tick: a fast update that does not count toward the next clean.
+    quietNext = false;
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    return;
+  }
+  quietNext = false;
+  if (screenChanged || forceClean) {
     fastRefreshes = 0;
     screenChanged = false;
+    renderer.displayBuffer(level == kCleanMaximum ? HalDisplay::FULL_REFRESH : HalDisplay::HALF_REFRESH);
+    return;
+  }
+  const int every = level == kCleanStandard ? 16 : level == kCleanStrong ? 6 : 1;
+  if (++fastRefreshes >= every) {
+    fastRefreshes = 0;
     renderer.displayBuffer(HalDisplay::HALF_REFRESH);
   } else {
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);

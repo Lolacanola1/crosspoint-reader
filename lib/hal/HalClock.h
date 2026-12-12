@@ -28,6 +28,9 @@ class HalClock {
 
   // True if an RTC is present on this device
   bool isAvailable() const { return _available; }
+  // XT-EZ: true when a time can be shown -- from the RTC chip, or on boards
+  // without one (the X4) from the system clock once Wi-Fi/SNTP has set it.
+  bool hasTime() const;
 
   // Set the POSIX TZ rule (e.g. "CET-1CEST,M3.5.0,M10.5.0/3") applied to every
   // read. nullptr/empty falls back to UTC. Drops the read cache so the change

@@ -20,6 +20,7 @@
 #include "XtezCommon.h"
 #include "XtezHomeActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "activities/settings/ClockSettingsActivity.h"
 #include "activities/settings/FontDownloadActivity.h"
 #include "activities/settings/TextSettingsActivity.h"
 #include "fontIds.h"
@@ -120,6 +121,23 @@ std::string fontLabel() {
   return "Built-in";
 }
 
+const char* cleanLevelHint() {
+  switch (xtez::cleanLevel()) {
+    case xtez::kCleanStandard:
+      return "  -  fewest flashes";
+    case xtez::kCleanMaximum:
+      return "  -  no ghosting, flashes often";
+    default:
+      return "  -  balanced (Confirm to change)";
+  }
+}
+
+std::string clockSummary() {
+  const std::string clock = xtez::clockLabel();
+  const std::string zone = SETTINGS.clockTimezone == 255 ? "time zone not set" : "time zone set";
+  return (clock.empty() ? std::string("not synced") : clock) + "  -  " + zone;
+}
+
 int installedFontFamilies() { return static_cast<int>(sdFontSystem.registry().getFamilies().size()); }
 
 // Draws a sleep image full screen with the panel's gray levels, the way the
@@ -210,8 +228,12 @@ void XtezSettingsActivity::refreshEntries() {
          activityManager.pushActivity(std::make_unique<TextSettingsActivity>(r, m, &sdFontSystem.registry(),
                                                                             TextSettingsActivity::Tab::Size));
        }},
+      {"Screen cleaning", std::string("Now: ") + xtez::cleanLevelName(xtez::cleanLevel()) + cleanLevelHint(),
+       [] { xtez::setCleanLevel((xtez::cleanLevel() + 1) % 3); }},
       {"Sync time", "Set the date and clock over Wi-Fi",
        [&r, &m] { activityManager.pushActivity(std::make_unique<XtezTimeSyncActivity>(r, m)); }},
+      {"Clock and time zone", "Now: " + clockSummary(),
+       [&r, &m] { activityManager.pushActivity(std::make_unique<ClockSettingsActivity>(r, m)); }},
       {"All settings", "Display, buttons, Wi-Fi, reader, system", [] { activityManager.goToSettings(); }},
   };
 }
@@ -275,7 +297,10 @@ void XtezBackgroundsActivity::choose(const Row& row) {
       activityManager.pushActivity(std::make_unique<XtezBackgroundDownloadActivity>(renderer, mappedInput));
       return;
   }
-  rebuild();
+  {
+    RenderLock lock(*this);
+    rebuild();
+  }
   requestUpdate();
 }
 
@@ -290,7 +315,10 @@ void XtezBackgroundsActivity::loop() {
       applyChoice(SleepMode::CUSTOM, images[previewIndex]);
       previewIndex = -1;
       xtez::markNewScreen();
-      rebuild();
+      {
+        RenderLock lock(*this);
+        rebuild();
+      }
       requestUpdate();
     } else if (xtez::nextPressed(mappedInput) && n > 1) {
       previewIndex = (previewIndex + 1) % n;

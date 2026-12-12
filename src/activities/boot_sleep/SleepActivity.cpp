@@ -1203,6 +1203,12 @@ void SleepActivity::renderLastScreenSleepScreen() const {
 }
 
 void SleepActivity::renderBlankSleepScreen() const {
+  if (xtez::cleanLevel() >= xtez::kCleanStrong) {
+    // Deep clean: drive every pixel fully black, then fully white, so no
+    // trace of the last screen survives into the sleep image.
+    renderer.clearScreen(0x00);
+    renderer.displayBuffer(HalDisplay::FULL_REFRESH);
+  }
   renderer.clearScreen();
   // XT-EZ: the white clean pass before every sleep image uses the full
   // waveform. The single-pass HALF clean left the last app (often many fast
